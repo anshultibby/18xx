@@ -7,6 +7,12 @@ module Engine
     module G1887
       module Step
         class Track < G1822::Step::Track
+          def actions(entity)
+            return [] if @game.final_operating_rounds?
+
+            super
+          end
+
           # Industries have no tokens; they lay track from their home tile.
           def can_lay_tile?(entity)
             return super unless @game.industry?(entity)

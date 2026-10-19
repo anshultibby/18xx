@@ -7,6 +7,7 @@ require_relative 'meta'
 require_relative 'round/industry_auction'
 require_relative 'step/buy_train'
 require_relative 'step/dividend'
+require_relative 'step/final_loan_payoff'
 require_relative 'step/first_turn_housekeeping'
 require_relative 'step/industry_auction'
 require_relative 'step/industry_upgrade'
@@ -70,6 +71,17 @@ module Engine
         LOAN_VALUE = 100
         LOAN_INTEREST = 20
         TOTAL_LOANS = 30
+
+        # After the first 7/E: one more OR, a final SR, then three final ORs
+        GAME_END_CHECK = { custom: :current_or }.freeze
+        GAME_END_REASONS_TEXT = Base::GAME_END_REASONS_TEXT.merge(
+          custom: 'Three final operating rounds after the first 7/E train',
+        ).freeze
+        GAME_END_DESCRIPTION_REASON_MAP_TEXT = Base::GAME_END_DESCRIPTION_REASON_MAP_TEXT.merge(
+          custom: 'Final operating rounds played',
+        ).freeze
+        FINAL_PHASE = 7
+        FINAL_OPERATING_ROUNDS = 3
 
         STOCKMARKET_COLORS = Base::STOCKMARKET_COLORS.merge(
           par_1: :blue,
@@ -239,12 +251,58 @@ module Engine
           G1887::Round::IndustryAuction.new(self, [G1887::Step::IndustryAuction])
         end
 
-        def next_round!
-          return super unless @round.is_a?(G1887::Round::IndustryAuction)
+        attr_reader :endgame_stage
 
-          init_round_finished
-          reorder_players_least_cash
-          @round = new_stock_round
+        def next_round!
+          case @round
+          when G1887::Round::IndustryAuction
+            init_round_finished
+            reorder_players_least_cash
+            @round = new_stock_round
+          when Engine::Round::Operating
+            if @endgame_stage.nil? && @phase.name.to_i >= self.class::FINAL_PHASE
+              # The OR in which the first 7/E arrived is over; play one more
+              @endgame_stage = :last_or
+              @log << '-- The first 7/E train has arrived: one more operating round, then the final stock round '\
+                      'and three final operating rounds --'
+              or_round_finished
+              @round = new_operating_round(@round.round_num + 1)
+            elsif @endgame_stage == :last_or
+              @endgame_stage = :final_sr
+              @turn += 1
+              or_round_finished
+              or_set_finished
+              @round = new_stock_round
+            else
+              super
+            end
+          when G1822::Round::Choices
+            super
+            return unless @endgame_stage == :final_sr
+
+            @endgame_stage = :final_ors
+            @operating_rounds = self.class::FINAL_OPERATING_ROUNDS
+          else
+            super
+          end
+        end
+
+        def last_operating_round?
+          @endgame_stage == :last_or
+        end
+
+        def final_operating_rounds?
+          @endgame_stage == :final_ors
+        end
+
+        def final_stock_round?
+          @endgame_stage == :final_sr
+        end
+
+        # The game ends at the end of the third final operating round
+        def game_end_check_custom?
+          final_operating_rounds? && @round.is_a?(Engine::Round::Operating) &&
+            @round.round_num >= self.class::FINAL_OPERATING_ROUNDS
         end
 
         # After the industry auction, the player with the least cash goes first.
@@ -263,6 +321,8 @@ module Engine
         end
 
         def operating_round(round_num)
+          return final_operating_round(round_num) if final_operating_rounds?
+
           Engine::Round::Operating.new(self, [
             G1887::Step::TakeLoan,
             G1822::Step::DiscardTrain,
@@ -281,6 +341,7 @@ module Engine
             G1887::Step::BuyTrain,
             G1887::Step::LoanInterest,
             G1887::Step::PayoffLoan,
+            G1887::Step::FinalLoanPayoff,
             G1887::Step::MinorAcquisition,
             G1822::Step::PendingToken,
             G1822::Step::IssueShares,
@@ -343,7 +404,19 @@ module Engine
           @corporations.map(&:id)
         end
 
+        # The three final ORs only run trains and industries: no track, tokens,
+        # train purchases or loans.
+        def final_operating_round(round_num)
+          Engine::Round::Operating.new(self, [
+            G1887::Step::Track, # inactive, but provides the round state Dividend reads
+            G1822::Step::Route,
+            G1887::Step::Dividend,
+          ], round_num: round_num)
+        end
+
         def must_buy_train?(entity)
+          # Every company, industries included, must end the last OR with a train
+          return entity.trains.empty? && !depot.depot_trains.empty? if last_operating_round?
           return false if industry?(entity)
 
           super
