@@ -4,6 +4,15 @@ require_relative '../g_1822/game'
 require_relative 'entities'
 require_relative 'map'
 require_relative 'meta'
+require_relative 'round/industry_auction'
+require_relative 'step/buy_train'
+require_relative 'step/dividend'
+require_relative 'step/first_turn_housekeeping'
+require_relative 'step/industry_auction'
+require_relative 'step/loan_interest'
+require_relative 'step/payoff_loan'
+require_relative 'step/take_loan'
+require_relative 'step/track'
 
 module Engine
   module Game
@@ -25,16 +34,40 @@ module Engine
         BIDDING_TOKENS = { '3': 99, '4': 99, '5': 99, '6': 99 }.freeze
         BIDDING_TOKENS_PER_ACTION = 1
 
+        MIN_BID_INCREMENT = 20
+
         BIDDING_BOX_MINOR_COUNT = 3
         BIDDING_BOX_START_MINOR = nil
 
         STARTING_COMPANIES = [
           *PRIVATES.map(&:first),
           *RAILROAD_MINORS.map { |id, *| "M#{id}" },
+          *INDUSTRIES.map { |id, *| "I#{id}" },
           *MAJORS.each_index.map { |i| "C#{i + 1}" },
         ].freeze
 
-        STARTING_CORPORATIONS = [*RAILROAD_MINORS.map(&:first), *MAJORS.map(&:first)].freeze
+        STARTING_CORPORATIONS = [
+          *RAILROAD_MINORS.map(&:first),
+          *INDUSTRIES.map(&:first),
+          *MAJORS.map(&:first),
+        ].freeze
+
+        COMPANY_INDUSTRY_PREFIX = 'I'
+        INDUSTRY_IDS = INDUSTRIES.map(&:first).freeze
+        INDUSTRIES_IN_AUCTION = 6
+        INDUSTRY_BID_INCREMENT = 5
+        INDUSTRY_PAR_PRICE = 30
+        INDUSTRY_FLOAT_CASH = 60
+        INDUSTRY_HOMES = INDUSTRIES.map(&:last).freeze
+        INDUSTRY_BASE_REVENUE = 20
+        INDUSTRY_UPGRADE_COST = { yellow: 50, green: 100, brown: 150 }.freeze
+        INDUSTRY_TILE_COLORS = %i[white yellow green brown].freeze
+        LUMBER_YELLOW_TILE_BONUS = 10
+        PHASE_2_TRAIN = '2D'
+
+        LOAN_VALUE = 100
+        LOAN_INTEREST = 20
+        TOTAL_LOANS = 30
 
         STOCKMARKET_COLORS = Base::STOCKMARKET_COLORS.merge(
           par_1: :blue,
@@ -199,6 +232,333 @@ module Engine
 
         def set_private_revenues; end
 
+        def init_round
+          @log << "-- Industry auction: #{@auction_industries.map(&:name).join(', ')}"
+          G1887::Round::IndustryAuction.new(self, [G1887::Step::IndustryAuction])
+        end
+
+        def next_round!
+          return super unless @round.is_a?(G1887::Round::IndustryAuction)
+
+          init_round_finished
+          reorder_players_least_cash
+          @round = new_stock_round
+        end
+
+        # After the industry auction, the player with the least cash goes first.
+        def reorder_players_least_cash
+          current_order = @players.dup
+          @players.sort_by! { |p| [p.cash, current_order.index(p)] }
+          @log << "-- New player order: #{@players.map { |p| "#{p.name} (#{format_currency(p.cash)})" }.join(', ')}"
+        end
+
+        attr_accessor :upgrading_industry_home, :industry_payout_revenue
+
+        def routes_revenue(routes)
+          return @industry_payout_revenue if @industry_payout_revenue
+
+          super
+        end
+
+        def operating_round(round_num)
+          Engine::Round::Operating.new(self, [
+            G1887::Step::TakeLoan,
+            G1822::Step::DiscardTrain,
+            G1822::Step::PendingToken,
+            G1887::Step::FirstTurnHousekeeping,
+            G1822::Step::AcquireCompany,
+            G1822::Step::SpecialChoose,
+            G1822::Step::SpecialTrack,
+            G1822::Step::SpecialToken,
+            G1887::Step::Track,
+            G1822::Step::DestinationToken,
+            G1822::Step::Token,
+            G1822::Step::Route,
+            G1887::Step::Dividend,
+            G1887::Step::BuyTrain,
+            G1887::Step::LoanInterest,
+            G1887::Step::PayoffLoan,
+            G1822::Step::MinorAcquisition,
+            G1822::Step::PendingToken,
+            G1822::Step::IssueShares,
+          ], round_num: round_num)
+        end
+
+        def init_loans
+          Array.new(self.class::TOTAL_LOANS) { |id| Loan.new(id, self.class::LOAN_VALUE) }
+        end
+
+        def loan_value(_entity = nil)
+          self.class::LOAN_VALUE
+        end
+
+        # Orchards may hold one loan in yellow phases, two in green and three
+        # from brown, regardless of whether their home tile is in phase.
+        def maximum_loans(entity)
+          return 0 unless orchard?(entity)
+
+          phase = @phase.name.to_i
+          return 3 if phase >= 5
+          return 2 if phase >= 3
+
+          1
+        end
+
+        def can_take_loan?(entity)
+          entity.corporation? && entity.loans.size < maximum_loans(entity) && !@loans.empty?
+        end
+
+        def corporation_show_loans?(corporation)
+          orchard?(corporation)
+        end
+
+        def take_loan(entity, loan)
+          raise GameError, "#{entity.name} cannot take more loans" unless can_take_loan?(entity)
+
+          loan ||= @loans.first
+          @bank.spend(loan.amount, entity)
+          entity.loans << loan
+          @loans.delete(loan)
+          @log << "#{entity.name} takes a loan of #{format_currency(loan.amount)} "\
+                  "(#{entity.loans.size} of #{maximum_loans(entity)})"
+        end
+
+        def payoff_loan(entity, loan)
+          loan ||= entity.loans.first
+          raise GameError, "#{entity.name} has no such loan" unless entity.loans.include?(loan)
+          raise GameError, "#{entity.name} cannot afford to pay off a loan" if entity.cash < loan.amount
+
+          entity.spend(loan.amount, @bank)
+          entity.loans.delete(loan)
+          @loans << loan
+          @log << "#{entity.name} pays off a loan of #{format_currency(loan.amount)}"
+        end
+
+        # $20 per loan; the president covers any shortfall.
+        def pay_loan_interest(entity)
+          owed = self.class::LOAN_INTEREST * entity.loans.size
+          return unless owed.positive?
+
+          president = entity.owner
+          from_treasury = [entity.cash, owed].min
+          from_president = owed - from_treasury
+          # TODO: emergency money raising when the president cannot pay
+          if from_president > president.cash
+            raise GameError, "#{president.name} cannot pay #{format_currency(from_president)} of #{entity.name}'s interest"
+          end
+
+          entity.spend(from_treasury, @bank) if from_treasury.positive?
+          president.spend(from_president, @bank) if from_president.positive?
+          paid = [from_treasury.positive? && "#{entity.name} #{format_currency(from_treasury)}",
+                  from_president.positive? && "#{president.name} #{format_currency(from_president)}"].select(&:itself)
+          @log << "#{entity.name} pays #{format_currency(owed)} interest on #{entity.loans.size} "\
+                  "loan#{'s' if entity.loans.size > 1} (paid by #{paid.join(' and ')})"
+        end
+
+        def must_buy_train?(entity)
+          return false if industry?(entity)
+
+          super
+        end
+
+        # Industries have no tokens; their track connects from their home tile.
+        def graph_for_entity(entity)
+          return super unless industry?(entity)
+
+          @industry_graph ||= Graph.new(self, home_as_token: true)
+        end
+
+        def clear_graph_for_entity(entity)
+          super
+          @graph.clear
+          @industry_graph&.clear
+        end
+
+        def clear_graph
+          super
+          @industry_graph&.clear
+        end
+
+        # Only an industry may upgrade its own home tile, and it may jump
+        # straight to the current phase's color.
+        def upgrades_to?(from, to, special = false, selected_company: nil)
+          return super unless self.class::INDUSTRY_HOMES.include?(from.hex&.id)
+          return false unless @upgrading_industry_home
+
+          colors = self.class::INDUSTRY_TILE_COLORS
+          to.label.to_s == from.label.to_s && colors.index(to.color).to_i > colors.index(from.color).to_i
+        end
+
+        def industry_home?(entity, hex)
+          industry?(entity) && entity.coordinates == hex&.id
+        end
+
+        def industry_home_tile(entity)
+          hex_by_id(entity.coordinates).tile
+        end
+
+        def industry_target_color
+          %i[brown green yellow].find { |c| @phase.tiles.include?(c) }
+        end
+
+        # Colors the home tile must go through to reach the current phase
+        def industry_upgrade_colors(entity)
+          colors = self.class::INDUSTRY_TILE_COLORS
+          current = colors.index(industry_home_tile(entity).color)
+          return [] unless current # gray: resort, winery or state park
+
+          colors[(current + 1)..colors.index(industry_target_color)] || []
+        end
+
+        def industry_home_upgrade_cost(entity)
+          industry_upgrade_colors(entity).sum { |c| self.class::INDUSTRY_UPGRADE_COST[c] }
+        end
+
+        def industry_in_phase?(entity)
+          industry_upgrade_colors(entity).empty?
+        end
+
+        def must_upgrade_industry_home?(entity)
+          cost = industry_home_upgrade_cost(entity)
+          cost.positive? && entity.cash >= cost
+        end
+
+        def industry_home_tiles(entity)
+          return [] unless must_upgrade_industry_home?(entity)
+
+          label = industry_home_tile(entity).label.to_s
+          @tiles.select { |t| t.color == industry_target_color && t.label.to_s == label }.uniq(&:name)
+        end
+
+        def industry_tile_bonus(entity, tile)
+          return if tile.color != :yellow || !lumber?(entity)
+
+          president = entity.owner
+          @bank.spend(self.class::LUMBER_YELLOW_TILE_BONUS, president)
+          @log << "#{president.name} receives #{format_currency(self.class::LUMBER_YELLOW_TILE_BONUS)} "\
+                  "for #{entity.name} laying a yellow tile"
+        end
+
+        # An industry that could not afford to bring its home tile into phase
+        # must buy the upgrade at the end of its turn; its president covers
+        # any shortfall.
+        def force_industry_home_upgrade(entity)
+          cost = industry_home_upgrade_cost(entity)
+          return unless cost.positive?
+
+          president = entity.owner
+          from_treasury = [entity.cash, cost].min
+          from_president = cost - from_treasury
+          # TODO: emergency money raising when the president cannot pay
+          if from_president > president.cash
+            raise GameError, "#{president.name} cannot pay #{format_currency(from_president)} for #{entity.name}'s upgrade"
+          end
+
+          entity.spend(from_treasury, @bank) if from_treasury.positive?
+          president.spend(from_president, @bank) if from_president.positive?
+
+          hex = hex_by_id(entity.coordinates)
+          old_tile = hex.tile
+          label = old_tile.label.to_s
+          tile = @tiles.find { |t| t.color == industry_target_color && t.label.to_s == label }
+          tile.rotate!((0..5).find { |r| tile.rotate!(r) && (old_tile.exits - tile.exits).empty? })
+          @tiles.delete(tile)
+          @tiles << old_tile unless old_tile.preprinted
+          hex.lay(tile)
+          clear_graph_for_entity(entity)
+
+          paid = [from_treasury.positive? && "#{entity.name} #{format_currency(from_treasury)}",
+                  from_president.positive? && "#{president.name} #{format_currency(from_president)}"].select(&:itself)
+          @log << "#{entity.name} must upgrade its home tile to #{tile.color} for #{format_currency(cost)} "\
+                  "(paid by #{paid.join(' and ')})"
+        end
+
+        # In phase: $20 for the industry plus the first city reached along any
+        # track leaving the industry, with no other stop in between.
+        def industry_revenue(entity)
+          return 0 unless industry_in_phase?(entity)
+
+          home = hex_by_id(entity.coordinates)
+          town = home.tile.towns.first
+          city_value = town ? first_cities_from(home, town).map { |c| phase_revenue(c) }.max.to_i : 0
+          self.class::INDUSTRY_BASE_REVENUE + city_value
+        end
+
+        def phase_revenue(node)
+          @phase.tiles.reverse_each { |color| return node.revenue[color] if node.revenue[color] }
+          0
+        end
+
+        def first_cities_from(hex, node)
+          cities = []
+          visited = {}
+          queue = node.paths.flat_map { |p| p.exits.map { |e| [hex, e] } }
+          until queue.empty?
+            from_hex, edge = queue.shift
+            next if visited[[from_hex, edge]]
+
+            visited[[from_hex, edge]] = true
+            neighbor = from_hex.neighbors[edge]
+            next unless neighbor
+
+            entry = from_hex.invert(edge)
+            neighbor.tile.paths.select { |p| p.exits.include?(entry) }.each do |path|
+              if (stop = path.nodes.first)
+                cities << stop if stop.city? && neighbor.tile.color != :blue
+              else
+                (path.exits - [entry]).each { |e| queue << [neighbor, e] }
+              end
+            end
+          end
+          cities
+        end
+
+        def industry?(entity)
+          entity&.corporation? && self.class::INDUSTRY_IDS.include?(entity.id)
+        end
+
+        def lumber?(entity)
+          industry?(entity) && INDUSTRIES.find { |id, *| id == entity.id }[2] == :lumber
+        end
+
+        def orchard?(entity)
+          industry?(entity) && INDUSTRIES.find { |id, *| id == entity.id }[2] == :orchard
+        end
+
+        # The winner pays the bid to the bank; the industry is parred at $30 and
+        # starts with $60 in its treasury.
+        def float_industry(company, player, price)
+          industry = find_corporation(company)
+          share_price = @stock_market.market.first.find { |sp| sp&.price == self.class::INDUSTRY_PAR_PRICE }
+          par_corporation(industry, share_price)
+          @share_pool.buy_shares(player, industry.shares.first.to_bundle, allow_president_change: true)
+          # Buying the certificate paid its price into the treasury; route that
+          # to the bank too, so the player pays exactly the bid.
+          paid = industry.cash
+          industry.spend(paid, @bank) if paid.positive?
+          player.spend(price - paid, @bank) if price > paid
+          @bank.spend(self.class::INDUSTRY_FLOAT_CASH, industry)
+          company.close!
+          @companies.delete(company)
+          @log << "#{player.name} wins #{industry.name} for #{format_currency(price)}; "\
+                  "#{industry.name} starts with #{format_currency(self.class::INDUSTRY_FLOAT_CASH)}"
+        end
+
+        def remove_industry(company, auctioned: true)
+          # Also called from setup_preround, before the id lookup cache exists
+          industry = @corporations.find { |c| c.id == company.id[1..] }
+          company.close!
+          @companies.delete(company)
+          @corporations.delete(industry)
+          @log << "#{industry.name} is not in this game" unless auctioned
+        end
+
+        def minor_float_share_price(bid)
+          return @stock_market.par_prices.find { |pp| pp.price == self.class::MINOR_START_PAR_PRICE } if phase.name.to_i < 3
+
+          super
+        end
+
         def starting_companies
           self.class::STARTING_COMPANIES
         end
@@ -215,14 +575,25 @@ module Engine
         # Minors, concessions and privates are each shuffled into public stacks;
         # unlike 1822 nothing is fixed into the first bidbox. Five privates are
         # discarded unseen.
+        attr_reader :auction_industries
+
+        # Six random industries go up for auction before the first stock
+        # round; the other four leave the game. This runs before init_round.
+        def setup_preround
+          industries = @companies.select { |c| c.id[0] == self.class::COMPANY_INDUSTRY_PREFIX }.sort_by { rand }
+          @auction_industries = industries.first(self.class::INDUSTRIES_IN_AUCTION)
+          industries.drop(self.class::INDUSTRIES_IN_AUCTION).each { |c| remove_industry(c, auctioned: false) }
+        end
+
         def setup_companies
           @companies.sort_by! { rand }
-          minors, rest = @companies.partition { |c| c.id[0] == self.class::COMPANY_MINOR_PREFIX }
+          rest = @companies.reject { |c| c.id[0] == self.class::COMPANY_INDUSTRY_PREFIX }
+          minors, rest = rest.partition { |c| c.id[0] == self.class::COMPANY_MINOR_PREFIX }
           concessions, privates = rest.partition { |c| c.id[0] == self.class::COMPANY_CONCESSION_PREFIX }
           privates.pop(privates.size - self.class::PRIVATES_IN_GAME).each(&:close!)
 
           @companies.clear
-          @companies.concat(minors, concessions, privates)
+          @companies.concat(minors, concessions, privates, @auction_industries)
           @companies.each do |c|
             c.min_price = c.id[0] == self.class::COMPANY_PRIVATE_PREFIX ? self.class::PRIVATE_MIN_BID : c.value
             c.max_price = 10_000
