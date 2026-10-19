@@ -5,6 +5,9 @@ require_relative 'entities'
 require_relative 'map'
 require_relative 'meta'
 require_relative 'round/industry_auction'
+require_relative 'round/redemption'
+require_relative 'round/stock'
+require_relative 'step/buy_sell_par_shares'
 require_relative 'step/buy_train'
 require_relative 'step/dividend'
 require_relative 'step/final_loan_payoff'
@@ -14,6 +17,7 @@ require_relative 'step/industry_upgrade'
 require_relative 'step/loan_interest'
 require_relative 'step/minor_acquisition'
 require_relative 'step/payoff_loan'
+require_relative 'step/pool_redemption'
 require_relative 'step/take_loan'
 require_relative 'step/track'
 
@@ -96,8 +100,6 @@ module Engine
           %w[30 35 40 45 50p 60x 70x 80x 90x 100x 115 130 150 175 200 230 260 300 350 400 450 500],
         ].freeze
 
-        SELL_MOVEMENT = :left_per_10_if_pres_else_left_one
-
         PHASES = [
           {
             name: '1',
@@ -152,7 +154,7 @@ module Engine
             on: '7',
             train_limit: { minor: 1, major: 2 },
             tiles: %i[yellow green brown gray],
-            status: %w[can_buy_trains can_convert_concessions can_par minor_float_phase3on],
+            status: %w[can_buy_trains minor_float_phase3on],
             operating_rounds: 2,
           },
         ].freeze
@@ -179,7 +181,14 @@ module Engine
               },
             ],
           },
-          { name: '3D', distance: 3, num: 3, price: 160, rusts_on: '6' },
+          {
+            name: '3D',
+            distance: 3,
+            num: 3,
+            price: 160,
+            rusts_on: '6',
+            events: [{ 'type' => 'close_unsold_concessions' }],
+          },
           { name: '3D+', distance: 3, num: 2, price: 160, rusts_on: '7' },
           { name: '4D+', distance: 4, num: 2, price: 240 },
           { name: '5', distance: 5, num: 3, price: 400 },
@@ -197,6 +206,19 @@ module Engine
         ].freeze
 
         UPGRADE_COST_L_TO_2 = 80
+
+        EVENTS_TEXT = {
+          'close_unsold_concessions' =>
+            ['Concession auctions end', 'Unsold concessions are removed; their majors may be started directly'],
+        }.freeze
+
+        # Industries are already running, so an empty first stock round
+        # doesn't stall the game the way it would in 1822
+        GAME_END_ON_NOTHING_SOLD_IN_SR1 = false
+
+        SUPER_PASS_CASH = 20
+        PAR_BOXES_PER_PRICE = 2
+        SELL_MOVEMENT = :none
 
         EXCHANGE_TOKENS = MAJORS.to_h { |sym, *| [sym, 0] }.freeze
         TWO_HOME_CORPORATION = 'NP'
@@ -251,10 +273,118 @@ module Engine
           G1887::Round::IndustryAuction.new(self, [G1887::Step::IndustryAuction])
         end
 
-        attr_reader :endgame_stage
+        attr_reader :endgame_stage, :super_pass_holder
+
+        def stock_round
+          G1887::Round::Stock.new(self, [
+            G1822::Step::DiscardTrain,
+            G1887::Step::BuySellParShares,
+          ])
+        end
+
+        def take_super_pass(player)
+          @super_pass_holder = player
+          @bank.spend(self.class::SUPER_PASS_CASH, player)
+          @log << "#{player.name} takes the super-pass and #{format_currency(self.class::SUPER_PASS_CASH)}, "\
+                  'and must pass for the rest of the stock round'
+        end
+
+        def return_super_pass
+          @super_pass_holder = nil
+        end
+
+        def remove_unbid_private(company)
+          return if company.owner
+
+          company.close!
+          @companies.delete(company)
+          @log << "#{company.name} received no bids and is removed from the game"
+        end
+
+        def no_new_companies?
+          @phase.name.to_i >= self.class::FINAL_PHASE
+        end
+
+        # Each major par price has two boxes; each box can be used once
+        def par_box_available?(share_price)
+          par_box_usage[share_price.price] < self.class::PAR_BOXES_PER_PRICE
+        end
+
+        def par_box_usage
+          @par_box_usage ||= Hash.new(0)
+        end
+
+        def after_par(corporation)
+          super
+          return unless corporation.type == :major
+
+          price = corporation.par_price.price
+          par_box_usage[price] += 1
+          @log << "#{corporation.name} takes a #{format_currency(price)} par box "\
+                  "(#{self.class::PAR_BOXES_PER_PRICE - par_box_usage[price]} left)"
+        end
+
+        # A sale by players drops the price one space per share only if the
+        # seller is still president afterwards; issuing drops it per share.
+        def sell_shares_and_change_price(bundle, allow_president_change: true, swap: nil, movement: nil)
+          corporation = bundle.corporation
+          seller = bundle.owner
+          old_price = corporation.share_price
+          super(bundle, allow_president_change: allow_president_change, swap: swap, movement: :none)
+          return if seller.player? && !corporation.president?(seller)
+
+          bundle.num_shares.times { @stock_market.move_left(corporation) }
+          log_share_price(corporation, old_price)
+        end
+
+        # Majors that may redeem pool shares at the end of a stock round,
+        # highest share price first
+        def redemption_corporations
+          @corporations
+            .select { |c| c.type == :major && c.floated? && !@share_pool.shares_of(c).empty? }
+            .sort_by { |c| [-c.share_price.price, @corporations.index(c)] }
+        end
+
+        # After redemptions, the price drops one space per share left in the pool
+        def apply_pool_share_drops
+          @corporations.select { |c| c.type == :major && c.floated? }.each do |corporation|
+            in_pool = @share_pool.shares_of(corporation).sum(&:num_shares)
+            next if in_pool.zero?
+
+            old_price = corporation.share_price
+            in_pool.times { @stock_market.move_left(corporation) }
+            log_share_price(corporation, old_price)
+          end
+        end
+
+        def concession_corporation(company)
+          corporation_by_id(company.abilities.find { |a| a.type == :exchange }.corporations.first)
+        end
+
+        def event_close_unsold_concessions!
+          @companies.select { |c| c.id[0] == self.class::COMPANY_CONCESSION_PREFIX && !c.owner }.each do |company|
+            concession_corporation(company).par_via_exchange = nil
+            company.close!
+            @companies.delete(company)
+          end
+          @log << '-- Concessions are no longer auctioned; unsold majors may be started directly --'
+        end
 
         def next_round!
           case @round
+          when G1887::Round::Stock
+            return super if @finished
+
+            if redemption_corporations.empty?
+              apply_pool_share_drops
+              super
+            else
+              @log << '-- Redemptions --'
+              @round = G1887::Round::Redemption.new(self, [G1887::Step::PoolRedemption], round_num: @round.round_num)
+            end
+          when G1887::Round::Redemption
+            apply_pool_share_drops
+            @round = G1822::Round::Choices.new(self, choose_step, round_num: @round.round_num)
           when G1887::Round::IndustryAuction
             init_round_finished
             reorder_players_least_cash
