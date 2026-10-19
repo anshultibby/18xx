@@ -9,7 +9,9 @@ require_relative 'step/buy_train'
 require_relative 'step/dividend'
 require_relative 'step/first_turn_housekeeping'
 require_relative 'step/industry_auction'
+require_relative 'step/industry_upgrade'
 require_relative 'step/loan_interest'
+require_relative 'step/minor_acquisition'
 require_relative 'step/payoff_loan'
 require_relative 'step/take_loan'
 require_relative 'step/track'
@@ -95,7 +97,7 @@ module Engine
           },
           {
             name: '2',
-            on: '2D',
+            on: %w[2D 3D],
             train_limit: { minor: 2, major: 4 },
             tiles: [:yellow],
             status: %w[can_convert_concessions minor_float_phase2],
@@ -275,10 +277,11 @@ module Engine
             G1822::Step::Token,
             G1822::Step::Route,
             G1887::Step::Dividend,
+            G1887::Step::IndustryUpgrade,
             G1887::Step::BuyTrain,
             G1887::Step::LoanInterest,
             G1887::Step::PayoffLoan,
-            G1822::Step::MinorAcquisition,
+            G1887::Step::MinorAcquisition,
             G1822::Step::PendingToken,
             G1822::Step::IssueShares,
           ], round_num: round_num)
@@ -334,25 +337,10 @@ module Engine
           @log << "#{entity.name} pays off a loan of #{format_currency(loan.amount)}"
         end
 
-        # $20 per loan; the president covers any shortfall.
-        def pay_loan_interest(entity)
-          owed = self.class::LOAN_INTEREST * entity.loans.size
-          return unless owed.positive?
-
-          president = entity.owner
-          from_treasury = [entity.cash, owed].min
-          from_president = owed - from_treasury
-          # TODO: emergency money raising when the president cannot pay
-          if from_president > president.cash
-            raise GameError, "#{president.name} cannot pay #{format_currency(from_president)} of #{entity.name}'s interest"
-          end
-
-          entity.spend(from_treasury, @bank) if from_treasury.positive?
-          president.spend(from_president, @bank) if from_president.positive?
-          paid = [from_treasury.positive? && "#{entity.name} #{format_currency(from_treasury)}",
-                  from_president.positive? && "#{president.name} #{format_currency(from_president)}"].select(&:itself)
-          @log << "#{entity.name} pays #{format_currency(owed)} interest on #{entity.loans.size} "\
-                  "loan#{'s' if entity.loans.size > 1} (paid by #{paid.join(' and ')})"
+        # Every pending token in 1887 is a home token or a merged minor's
+        # replacement token, neither of which needs a route connection.
+        def pending_home_tokeners
+          @corporations.map(&:id)
         end
 
         def must_buy_train?(entity)
@@ -439,38 +427,21 @@ module Engine
                   "for #{entity.name} laying a yellow tile"
         end
 
-        # An industry that could not afford to bring its home tile into phase
-        # must buy the upgrade at the end of its turn; its president covers
-        # any shortfall.
-        def force_industry_home_upgrade(entity)
-          cost = industry_home_upgrade_cost(entity)
-          return unless cost.positive?
-
-          president = entity.owner
-          from_treasury = [entity.cash, cost].min
-          from_president = cost - from_treasury
-          # TODO: emergency money raising when the president cannot pay
-          if from_president > president.cash
-            raise GameError, "#{president.name} cannot pay #{format_currency(from_president)} for #{entity.name}'s upgrade"
-          end
-
-          entity.spend(from_treasury, @bank) if from_treasury.positive?
-          president.spend(from_president, @bank) if from_president.positive?
-
+        # Lays the current phase's industry tile on the home hex (already paid for)
+        def lay_industry_home_upgrade!(entity)
           hex = hex_by_id(entity.coordinates)
           old_tile = hex.tile
           label = old_tile.label.to_s
           tile = @tiles.find { |t| t.color == industry_target_color && t.label.to_s == label }
-          tile.rotate!((0..5).find { |r| tile.rotate!(r) && (old_tile.exits - tile.exits).empty? })
+          rotation = (0..5).find do |r|
+            tile.rotate!(r)
+            (old_tile.exits - tile.exits).empty?
+          end
+          tile.rotate!(rotation)
           @tiles.delete(tile)
           @tiles << old_tile unless old_tile.preprinted
           hex.lay(tile)
           clear_graph_for_entity(entity)
-
-          paid = [from_treasury.positive? && "#{entity.name} #{format_currency(from_treasury)}",
-                  from_president.positive? && "#{president.name} #{format_currency(from_president)}"].select(&:itself)
-          @log << "#{entity.name} must upgrade its home tile to #{tile.color} for #{format_currency(cost)} "\
-                  "(paid by #{paid.join(' and ')})"
         end
 
         # In phase: $20 for the industry plus the first city reached along any

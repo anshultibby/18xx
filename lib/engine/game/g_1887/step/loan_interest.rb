@@ -1,25 +1,24 @@
 # frozen_string_literal: true
 
-require_relative '../../../step/base'
+require_relative 'forced_payment'
 
 module Engine
   module Game
     module G1887
       module Step
-        # Pays $20 interest per loan at the end of the turn. There is nothing to
-        # decide, so it always runs as a skip.
-        class LoanInterest < Engine::Step::Base
-          def actions(_entity)
-            []
-          end
-
+        # $20 interest per loan at the end of the turn.
+        class LoanInterest < ForcedPayment
           def description
             'Pay Loan Interest'
           end
 
-          def skip!
-            @game.pay_loan_interest(current_entity) if current_entity.corporation?
-            pass!
+          def owed(entity)
+            @game.class::LOAN_INTEREST * entity.loans.size
+          end
+
+          def payment_description(entity, amount)
+            loans = entity.loans.size
+            "#{entity.name} pays #{@game.format_currency(amount)} interest on #{loans} loan#{'s' if loans > 1}"
           end
         end
       end

@@ -32,7 +32,6 @@ module Engine
             ensure
               @game.industry_payout_revenue = nil
             end
-            @game.force_industry_home_upgrade(entity)
           end
         end
       end
