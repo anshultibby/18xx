@@ -51,7 +51,8 @@ module Engine
 
         LUMBER_HOME = 'town=revenue:20;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
                       'path=a:4,b:_0;path=a:5,b:_0;label=L'
-        FERRY = 'city=revenue:yellow_20|green_30|brown_40|gray_50,slots:2'
+        # The second ferry token spot opens in green (see event_ferry_green_slot!)
+        FERRY = 'city=revenue:yellow_20|green_30|brown_40|gray_50'
 
         HEXES = {
           white: {
@@ -77,7 +78,8 @@ module Engine
             %w[F14] => 'city=revenue:0;border=edge:0,type:water,cost:40;border=edge:3,type:water,cost:40;'\
                        'border=edge:4,type:water,cost:40',
             %w[F16 G15] => 'city=revenue:0;border=edge:3,type:water,cost:40',
-            %w[G13] => 'city=revenue:20;city=revenue:20;path=a:2,b:_0;path=a:5,b:_1;label=S;'\
+            # Seattle has room for both CPS and minor 12 (see QUESTIONS #2)
+            %w[G13] => 'city=revenue:20,slots:2;city=revenue:20;path=a:2,b:_0;path=a:5,b:_1;label=S;'\
                        'border=edge:0,type:water,cost:40;border=edge:1,type:water,cost:40',
           },
           gray: {

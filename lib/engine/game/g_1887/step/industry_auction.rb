@@ -57,6 +57,14 @@ module Engine
             false
           end
 
+          # Cash tied up in the player's standing bid on the current industry
+          def committed_cash(player, _show_hidden = false)
+            company = @companies.first
+            return 0 unless company
+
+            @bids[company].find { |b| b.entity == player }&.price || 0
+          end
+
           def min_increment
             @game.class::INDUSTRY_BID_INCREMENT
           end

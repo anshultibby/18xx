@@ -12,8 +12,22 @@ module Engine
             'Pay Loan Interest'
           end
 
+          # A major that cannot pay its interest must borrow to do so; only
+          # when it has no loan room does its president pay.
+          def skip!
+            entity = current_entity
+            if entity&.corporation? && entity.type == :major
+              owed = owed(entity)
+              @game.take_loan(entity, nil) while entity.cash < owed && @game.can_take_loan?(entity)
+              @interest_due = owed
+            end
+            super
+          ensure
+            @interest_due = nil
+          end
+
           def owed(entity)
-            @game.class::LOAN_INTEREST * entity.loans.size
+            @interest_due || (@game.class::LOAN_INTEREST * entity.loans.size)
           end
 
           def payment_description(entity, amount)

@@ -1,23 +1,26 @@
 # frozen_string_literal: true
 
 require_relative '../g_1822/game'
+require_relative '../../loan'
 require_relative 'entities'
 require_relative 'map'
 require_relative 'meta'
 require_relative 'round/industry_auction'
 require_relative 'round/redemption'
 require_relative 'round/stock'
+require_relative 'step/acquire_company'
 require_relative 'step/buy_sell_par_shares'
 require_relative 'step/buy_train'
 require_relative 'step/dividend'
 require_relative 'step/final_loan_payoff'
-require_relative 'step/first_turn_housekeeping'
 require_relative 'step/industry_auction'
 require_relative 'step/industry_upgrade'
 require_relative 'step/loan_interest'
 require_relative 'step/minor_acquisition'
 require_relative 'step/payoff_loan'
 require_relative 'step/pool_redemption'
+require_relative 'step/resort_discard'
+require_relative 'step/rocket_train'
 require_relative 'step/take_loan'
 require_relative 'step/track'
 
@@ -70,6 +73,11 @@ module Engine
         INDUSTRY_UPGRADE_COST = { yellow: 50, green: 100, brown: 150 }.freeze
         INDUSTRY_TILE_COLORS = %i[white yellow green brown].freeze
         LUMBER_YELLOW_TILE_BONUS = 10
+        MAX_MAJOR_INDUSTRIES = 3
+        WINERY_TILE = 'WA11'
+        RESORT_TILE = 'WA6'
+        WINERY_RESORT_COST = 500
+        RESORT_PRESIDENT_BONUS = 100
         PHASE_2_TRAIN = '2D'
 
         LOAN_VALUE = 100
@@ -187,7 +195,7 @@ module Engine
             num: 3,
             price: 160,
             rusts_on: '6',
-            events: [{ 'type' => 'close_unsold_concessions' }],
+            events: [{ 'type' => 'close_unsold_concessions' }, { 'type' => 'ferry_green_slot' }],
           },
           { name: '3D+', distance: 3, num: 2, price: 160, rusts_on: '7' },
           { name: '4D+', distance: 4, num: 2, price: 240 },
@@ -200,9 +208,9 @@ module Engine
             price: 600,
             variants: [{ name: 'E', distance: 99, multiplier: 2, price: 1000 }],
           },
-          { name: '2P', distance: 2, num: 1, price: 0 },
-          { name: 'LP', distance: L_DISTANCE, num: 1, price: 0 },
-          { name: 'P+', distance: L_DISTANCE, num: 1, price: 0 },
+          # Private trains: P1 (a permanent 4D) and P2 (a special permanent 2D)
+          { name: '4DP', distance: 4, num: 1, price: 0 },
+          { name: '2DP', distance: 2, num: 1, price: 0 },
         ].freeze
 
         UPGRADE_COST_L_TO_2 = 80
@@ -210,11 +218,18 @@ module Engine
         EVENTS_TEXT = {
           'close_unsold_concessions' =>
             ['Concession auctions end', 'Unsold concessions are removed; their majors may be started directly'],
+          'ferry_green_slot' => ['Second ferry token spot', 'Each ferry gains its second token spot'],
         }.freeze
 
         # Industries are already running, so an empty first stock round
         # doesn't stall the game the way it would in 1822
         GAME_END_ON_NOTHING_SOLD_IN_SR1 = false
+
+        FERRY_HEXES = %w[E9 G9 J12].freeze
+        GRAND_COULEE_HEX = 'K21'
+        GRAND_COULEE_BOLT_VALUE = 20
+        # Power bolts printed on the map: one each, two in Seattle
+        BOLTS = { 'J22' => 1, 'M15' => 1, 'I15' => 1, 'D10' => 1, 'C5' => 1, 'G13' => 2 }.freeze
 
         SUPER_PASS_CASH = 20
         PAR_BOXES_PER_PRICE = 2
@@ -223,12 +238,53 @@ module Engine
         EXCHANGE_TOKENS = MAJORS.to_h { |sym, *| [sym, 0] }.freeze
         TWO_HOME_CORPORATION = 'NP'
 
-        # 1822 private companies and hexes that 1887 does not have
-        PRIVATE_TRAINS = %w[].freeze
+        PRIVATE_TRAINS = %w[P1 P2].freeze
+        EXTRA_TRAINS = %w[2DP].freeze
+        EXTRA_TRAIN_PERMANENTS = %w[2DP].freeze
+        EXTRA_TRAIN_PULLMAN = nil
+        LOCAL_TRAINS = %w[L].freeze
+        # Privates pay their owner $10 only while held by a player
+        PRIVATE_REMOVE_REVENUE = PRIVATES.map(&:first).freeze
         PRIVATE_MAIL_CONTRACTS = %w[].freeze
-        PRIVATE_REMOVE_REVENUE = %w[].freeze
         PRIVATE_PHASE_REVENUE = %w[].freeze
-        PRIVATE_COMPANIES_ACQUISITION = PRIVATES.to_h { |sym, *| [sym, { acquire: %i[major minor], phase: 1 }] }.freeze
+        # Phase from which a company may acquire each private, and which kinds
+        PRIVATE_COMPANIES_ACQUISITION = {
+          'P1' => { acquire: %i[major minor], phase: 4 },
+          'P2' => { acquire: %i[major minor], phase: 2 },
+          'P3' => { acquire: %i[major minor], phase: 6 },
+          'P4' => { acquire: %i[major minor], phase: 1 },
+          'P5' => { acquire: %i[major minor], phase: 3 },
+          'P6' => { acquire: %i[major], phase: 2 },
+          'P7' => { acquire: %i[major], phase: 2 },
+          'P8' => { acquire: %i[major minor], phase: 1 },
+          'P9' => { acquire: %i[major], phase: 2 },
+          'P10' => { acquire: %i[major minor], phase: 2 },
+          'P11' => { acquire: %i[major minor], phase: 1 },
+          'P12' => { acquire: %i[major minor], phase: 1 },
+          'P13' => { acquire: %i[major minor], phase: 1 },
+          'P14' => { acquire: %i[major minor], phase: 1 },
+          'P15' => { acquire: %i[major], phase: 2 },
+          'P16' => { acquire: %i[major], phase: 1 },
+          'P17' => { acquire: %i[major], phase: 1 },
+        }.freeze
+        COMPANY_LOGGING_RAILCAR = 'P4'
+        COMPANY_PENITENTIARY = 'P5'
+        COMPANY_STATE_PARK = 'P8'
+        COMPANY_LOBBYISTS = 'P9'
+        COMPANY_CAPITAL_INFUSION = 'P10'
+        COMPANY_ECOTOURISM = 'P15'
+        COMPANY_LATE_INDUSTRY = 'P16'
+        COMPANY_TOURISM_GRANT = 'P17'
+        LOGGING_RAILCAR_BONUS = 20
+        PENITENTIARY_BONUS = 30
+        PENITENTIARY_HEXES = { 'C1' => 'Aberdeen', 'E21' => 'Tri-Cities' }.freeze
+        ECOTOURISM_BONUS = 20
+        TOURISM_GRANT_DISCOUNT = 150
+        CAPITAL_INFUSION_STEP = 50
+        LOBBYIST_SHARES = 1
+        LOBBYIST_SHARES_WITH_OLYMPIA = 2
+        OLYMPIA_HEX = 'C5'
+        STATE_PARK_TILES = { lumber: 'WA16', orchard: 'WA17' }.freeze
         COMPANY_MTONR = nil
         COMPANY_LCDR = nil
         COMPANY_EGR = nil
@@ -258,13 +314,62 @@ module Engine
         PENDING_HOME_TOKENERS = [].freeze
         UPGRADEABLE_S_HEX_NAME = nil
 
-        def setup_game_specific; end
+        def company_header(company)
+          return 'INDUSTRY' if company.id[0] == self.class::COMPANY_INDUSTRY_PREFIX
+
+          super
+        end
+
+        def price_movement_chart
+          [
+            ['Action', 'Share Price Change'],
+            ['Dividend 0 or withheld', '1 ←'],
+            ['Dividend < share price', 'none'],
+            ['Dividend ≥ share price, < 2x share price', '1 →'],
+            ['Dividend ≥ 2x share price', '2 →'],
+            ['Minor or industry pays a dividend', '1 →'],
+            ['Industry out of phase (earns nothing)', '1 ←'],
+            ['Each share sold, if the seller is still president', '1 ←'],
+            ['Each share left in the pool after end-of-SR redemptions', '1 ←'],
+            ["Each of a major's industries out of phase at its track step", '1 ←'],
+            ['Corporation sold out at end of SR', '1 →'],
+          ]
+        end
+
+        def setup_game_specific
+          setup_ferries
+        end
+
+        # A ferry can be reached like any city (so a major can token it), but
+        # only a major with its own token there may lay track or run past it.
+        def setup_ferries
+          self.class::FERRY_HEXES.each do |id|
+            hex_by_id(id).tile.cities.first.define_singleton_method(:blocks?) do |corporation|
+              next false unless corporation
+
+              !(corporation.corporation? && corporation.type == :major && tokened_by?(corporation))
+            end
+          end
+        end
 
         def company_tax_haven_bundle(choice); end
 
         def company_tax_haven_payout(entity, per_share); end
 
-        def num_certs_modification(_entity) = 0
+        # Privates don't count towards the certificate limit
+        def num_certs_modification(entity)
+          return 0 unless entity.player?
+
+          -entity.companies.count { |c| c.id[0] == self.class::COMPANY_PRIVATE_PREFIX }
+        end
+
+        # A major may upgrade one tile or lay two yellow tiles, in every phase
+        def tile_lays(entity)
+          operator = entity.company? ? entity.owner : entity
+          return self.class::MAJOR_TILE_LAYS if operator&.corporation? && operator.type == :major
+
+          super
+        end
 
         def set_private_revenues; end
 
@@ -357,6 +462,114 @@ module Engine
           end
         end
 
+        def event_ferry_green_slot!
+          self.class::FERRY_HEXES.each do |id|
+            city = hex_by_id(id).tile.cities.first
+            city.tokens << nil
+            city.instance_variable_set(:@slots, city.slots)
+          end
+          @log << '-- Each ferry gains its second token spot --'
+        end
+
+        # --- Privates with a one-off choice ---
+
+        def company_choices(company, time)
+          owner = company.owner
+          case company.id
+          when self.class::COMPANY_PENITENTIARY
+            return {} if @penitentiary_hex || time != :track || !owner&.corporation?
+
+            self.class::PENITENTIARY_HEXES.transform_values do |name|
+              "+#{format_currency(self.class::PENITENTIARY_BONUS)} at #{name}"
+            end
+          when self.class::COMPANY_STATE_PARK
+            state_park_choices(owner, time)
+          when self.class::COMPANY_CAPITAL_INFUSION
+            return {} if time != :track || !owner&.corporation?
+
+            max = owner.owner.cash
+            step = self.class::CAPITAL_INFUSION_STEP
+            (1..(max / step)).to_h { |n| [(n * step).to_s, "Move #{format_currency(n * step)} to #{owner.name}"] }
+          when self.class::COMPANY_LATE_INDUSTRY
+            return {} if time != :track || !owner&.corporation? || owner.type != :major
+            return {} if industries_of(owner).size >= self.class::MAX_MAJOR_INDUSTRIES
+
+            unopened_industries.to_h { |i| [i.id, "Acquire #{i.name} (#{lumber?(i) ? 'lumber mill' : 'orchard'})"] }
+          else
+            {}
+          end
+        end
+
+        def company_made_choice(company, choice, _time)
+          owner = company.owner
+          case company.id
+          when self.class::COMPANY_PENITENTIARY
+            @penitentiary_hex = choice
+            @log << "#{owner.name} uses #{company.name}: #{self.class::PENITENTIARY_HEXES[choice]} is worth "\
+                    "#{format_currency(self.class::PENITENTIARY_BONUS)} more for everyone"
+          when self.class::COMPANY_STATE_PARK
+            state_park!(corporation_by_id(choice))
+          when self.class::COMPANY_CAPITAL_INFUSION
+            amount = choice.to_i
+            owner.owner.spend(amount, owner)
+            @log << "#{owner.owner.name} moves #{format_currency(amount)} into #{owner.name} (#{company.name})"
+          when self.class::COMPANY_LATE_INDUSTRY
+            industry = unopened_industries.find { |i| i.id == choice }
+            unopened_industries.delete(industry)
+            major_industries[owner.id] << industry
+            @log << "#{owner.name} acquires the unopened #{industry.name} industry (#{company.name})"
+          end
+          company.close!
+        end
+
+        # A player (or company) owning State Park may turn one of its own
+        # unmerged industries into a state park
+        def state_park_choices(owner, time)
+          president = owner&.corporation? ? owner.owner : owner
+          return {} unless president&.player?
+
+          in_stock_round = owner.player? && time == :stock_round
+          in_track_step = owner.corporation? && time == :track
+          return {} if !in_stock_round && !in_track_step
+
+          @corporations.select { |c| industry?(c) && c.floated? && c.owner == president }
+                       .to_h { |i| [i.id, "Turn #{i.name} into a state park (#{format_currency(i.share_price.price * 2)})"] }
+        end
+
+        def state_park!(industry)
+          president = industry.owner
+          value = industry.share_price.price * 2
+          @bank.spend(value, president)
+          owed = industry.loans.sum(&:amount)
+          if owed.positive?
+            from_treasury = [industry.cash, owed].min
+            industry.spend(from_treasury, @bank) if from_treasury.positive?
+            president.spend(owed - from_treasury, @bank) if owed > from_treasury
+            @loans.concat(industry.loans)
+            industry.loans.clear
+          end
+
+          hex = hex_by_id(industry.coordinates)
+          old_tile = hex.tile
+          tile = @tiles.find { |t| t.name == self.class::STATE_PARK_TILES[lumber?(industry) ? :lumber : :orchard] }
+          tile.rotate!((0..5).find { |r| tile.rotate!(r) && (old_tile.exits - tile.exits).empty? })
+          @tiles.delete(tile)
+          @tiles << old_tile unless old_tile.preprinted
+          hex.lay(tile)
+          @log << "#{industry.name} becomes a state park; #{president.name} receives #{format_currency(value)}"
+          close_corporation(industry)
+          clear_graph
+        end
+
+        # Lobbyists: other players cannot buy the owning company's last one (or
+        # two, with a token in Olympia) treasury shares.
+        def lobbyist_reserved_shares(corporation)
+          return 0 unless corporation.companies.any? { |c| c.id == self.class::COMPANY_LOBBYISTS }
+
+          olympia = hex_by_id(self.class::OLYMPIA_HEX).tile.cities.any? { |c| c.tokened_by?(corporation) }
+          olympia ? self.class::LOBBYIST_SHARES_WITH_OLYMPIA : self.class::LOBBYIST_SHARES
+        end
+
         def concession_corporation(company)
           corporation_by_id(company.abilities.find { |a| a.type == :exchange }.corporations.first)
         end
@@ -442,12 +655,13 @@ module Engine
           @log << "-- New player order: #{@players.map { |p| "#{p.name} (#{format_currency(p.cash)})" }.join(', ')}"
         end
 
-        attr_accessor :upgrading_industry_home, :industry_payout_revenue
+        attr_accessor :upgrading_industry_home, :industry_payout_revenue, :extra_major_revenue
+        attr_writer :industry_track_color
 
         def routes_revenue(routes)
           return @industry_payout_revenue if @industry_payout_revenue
 
-          super
+          super + @extra_major_revenue.to_i
         end
 
         def operating_round(round_num)
@@ -457,18 +671,20 @@ module Engine
             G1887::Step::TakeLoan,
             G1822::Step::DiscardTrain,
             G1822::Step::PendingToken,
-            G1887::Step::FirstTurnHousekeeping,
-            G1822::Step::AcquireCompany,
+            G1887::Step::AcquireCompany,
             G1822::Step::SpecialChoose,
             G1822::Step::SpecialTrack,
             G1822::Step::SpecialToken,
             G1887::Step::Track,
             G1822::Step::DestinationToken,
             G1822::Step::Token,
+            G1887::Step::RocketTrain,
             G1822::Step::Route,
             G1887::Step::Dividend,
             G1887::Step::IndustryUpgrade,
+            G1887::Step::ResortDiscard,
             G1887::Step::BuyTrain,
+            G1887::Step::MajorIndustryUpgrade,
             G1887::Step::LoanInterest,
             G1887::Step::PayoffLoan,
             G1887::Step::FinalLoanPayoff,
@@ -489,21 +705,32 @@ module Engine
         # Orchards may hold one loan in yellow phases, two in green and three
         # from brown, regardless of whether their home tile is in phase.
         def maximum_loans(entity)
-          return 0 unless orchard?(entity)
+          orchards = orchards_owned(entity)
+          return 0 if orchards.zero?
 
           phase = @phase.name.to_i
-          return 3 if phase >= 5
-          return 2 if phase >= 3
-
-          1
+          per_orchard = if phase >= 5 then 3
+                        elsif phase >= 3 then 2
+                        else
+                          1
+                        end
+          per_orchard * orchards
         end
 
         def can_take_loan?(entity)
           entity.corporation? && entity.loans.size < maximum_loans(entity) && !@loans.empty?
         end
 
+        def interest_owed(entity)
+          self.class::LOAN_INTEREST * entity.loans.size
+        end
+
+        def can_pay_interest?(entity, extra_cash = 0)
+          entity.cash + extra_cash >= interest_owed(entity)
+        end
+
         def corporation_show_loans?(corporation)
-          orchard?(corporation)
+          orchards_owned(corporation).positive? || !corporation.loans.empty?
         end
 
         def take_loan(entity, loan)
@@ -576,12 +803,8 @@ module Engine
           return super unless self.class::INDUSTRY_HOMES.include?(from.hex&.id)
           return false unless @upgrading_industry_home
 
-          colors = self.class::INDUSTRY_TILE_COLORS
+          colors = %i[white yellow green brown gray]
           to.label.to_s == from.label.to_s && colors.index(to.color).to_i > colors.index(from.color).to_i
-        end
-
-        def industry_home?(entity, hex)
-          industry?(entity) && entity.coordinates == hex&.id
         end
 
         def industry_home_tile(entity)
@@ -592,17 +815,22 @@ module Engine
           %i[brown green yellow].find { |c| @phase.tiles.include?(c) }
         end
 
+        # The phase color industries had to reach at this turn's track step
+        def industry_track_color
+          @industry_track_color || industry_target_color
+        end
+
         # Colors the home tile must go through to reach the current phase
-        def industry_upgrade_colors(entity)
+        def industry_upgrade_colors(entity, target = industry_target_color)
           colors = self.class::INDUSTRY_TILE_COLORS
           current = colors.index(industry_home_tile(entity).color)
           return [] unless current # gray: resort, winery or state park
 
-          colors[(current + 1)..colors.index(industry_target_color)] || []
+          colors[(current + 1)..colors.index(target)] || []
         end
 
-        def industry_home_upgrade_cost(entity)
-          industry_upgrade_colors(entity).sum { |c| self.class::INDUSTRY_UPGRADE_COST[c] }
+        def industry_home_upgrade_cost(entity, target = industry_target_color)
+          industry_upgrade_colors(entity, target).sum { |c| self.class::INDUSTRY_UPGRADE_COST[c] }
         end
 
         def industry_in_phase?(entity)
@@ -614,28 +842,56 @@ module Engine
           cost.positive? && entity.cash >= cost
         end
 
-        def industry_home_tiles(entity)
-          return [] unless must_upgrade_industry_home?(entity)
+        # Tiles `payer` may lay on `industry`'s home: the current phase's
+        # industry tile if it is behind and affordable, and (for a major) a
+        # winery or resort instead.
+        def industry_home_tiles(industry, payer = industry)
+          tiles = []
+          home = industry_home_tile(industry)
+          cost = industry_home_upgrade_cost(industry)
+          if cost.positive? && payer.cash >= cost
+            label = home.label.to_s
+            tiles.concat(@tiles.select { |t| t.color == industry_target_color && t.label.to_s == label }.uniq(&:name))
+          end
+          if payer.corporation? && payer.type == :major && home.color != :gray &&
+             (special = winery_or_resort_tile(industry)) && payer.cash >= winery_resort_cost(payer)
+            tiles << special
+          end
+          tiles
+        end
 
-          label = industry_home_tile(entity).label.to_s
-          @tiles.select { |t| t.color == industry_target_color && t.label.to_s == label }.uniq(&:name)
+        def winery_resort_cost(entity)
+          grant = entity.companies.any? { |c| c.id == self.class::COMPANY_TOURISM_GRANT }
+          self.class::WINERY_RESORT_COST - (grant ? self.class::TOURISM_GRANT_DISCOUNT : 0)
+        end
+
+        def used_tourism_grant(entity)
+          grant = entity.companies.find { |c| c.id == self.class::COMPANY_TOURISM_GRANT }
+          return unless grant
+
+          @log << "#{entity.name} uses #{grant.name} (#{format_currency(self.class::TOURISM_GRANT_DISCOUNT)} discount)"
+          grant.close!
         end
 
         def industry_tile_bonus(entity, tile)
-          return if tile.color != :yellow || !lumber?(entity)
+          return if tile.color != :yellow || !entity.corporation?
+
+          mills = mills_owned(entity)
+          return if mills.zero?
 
           president = entity.owner
-          @bank.spend(self.class::LUMBER_YELLOW_TILE_BONUS, president)
-          @log << "#{president.name} receives #{format_currency(self.class::LUMBER_YELLOW_TILE_BONUS)} "\
-                  "for #{entity.name} laying a yellow tile"
+          bonus = self.class::LUMBER_YELLOW_TILE_BONUS * mills
+          @bank.spend(bonus, president)
+          @log << "#{president.name} receives #{format_currency(bonus)} for #{entity.name} laying a yellow tile "\
+                  "(#{mills} lumber mill#{'s' if mills > 1})"
         end
 
         # Lays the current phase's industry tile on the home hex (already paid for)
-        def lay_industry_home_upgrade!(entity)
+        def lay_industry_home_upgrade!(entity, target = industry_target_color)
           hex = hex_by_id(entity.coordinates)
           old_tile = hex.tile
           label = old_tile.label.to_s
-          tile = @tiles.find { |t| t.color == industry_target_color && t.label.to_s == label }
+          tile = @tiles.find { |t| t.color == target && t.label.to_s == label }
           rotation = (0..5).find do |r|
             tile.rotate!(r)
             (old_tile.exits - tile.exits).empty?
@@ -647,15 +903,85 @@ module Engine
           clear_graph_for_entity(entity)
         end
 
+        def ferry?(node)
+          node&.city? && self.class::FERRY_HEXES.include?(node.hex.id)
+        end
+
+        def industry_stop?(node)
+          node&.town? && self.class::INDUSTRY_HOMES.include?(node.hex.id)
+        end
+
+        def d_train?(train)
+          train.name.include?('D')
+        end
+
+        # Ferries are free stops: they don't count towards a train's length
+        def check_distance(route, visits)
+          super(route, visits.reject { |v| ferry?(v) })
+        end
+
+        # Only a major with a token on a ferry may run across it, and a route
+        # may not end on a ferry.
+        def check_other(route)
+          super
+          visits = route.visited_stops
+          ferries = visits.select { |v| ferry?(v) }
+          return if ferries.empty?
+
+          corporation = route.corporation
+          raise GameError, 'Only majors may run ferries' unless corporation.type == :major
+          if ferries.any? { |f| !f.tokened_by?(corporation) }
+            raise GameError, "#{corporation.name} needs a token on a ferry to run across it"
+          end
+          raise GameError, 'A route cannot end on a ferry' if ferry?(visits.first) || ferry?(visits.last)
+        end
+
+        def revenue_for(route, stops)
+          revenue = super
+          # D trains double every industry on the route
+          if d_train?(route.train)
+            revenue += stops.select { |s| industry_stop?(s) }.sum { |s| s.route_revenue(route.phase, route.train) }
+          end
+          revenue + grand_coulee_bonus(route, stops) + penitentiary_bonus(stops) + ecotourism_bonus(route, stops)
+        end
+
+        def penitentiary_bonus(stops)
+          return 0 unless @penitentiary_hex
+
+          stops.any? { |s| s.hex.id == @penitentiary_hex } ? self.class::PENITENTIARY_BONUS : 0
+        end
+
+        # The Ecotourism major's marker adds $20 to its national park
+        def ecotourism_bonus(route, stops)
+          corporation = route.corporation
+          return 0 unless corporation.companies.any? { |c| c.id == self.class::COMPANY_ECOTOURISM }
+
+          parks = stops.select do |s|
+            self.class::NATIONAL_PARK_HEXES.include?(s.hex.id) && s.city? && s.tokened_by?(corporation)
+          end
+          parks.empty? ? 0 : self.class::ECOTOURISM_BONUS
+        end
+
+        # Grand Coulee is worth $20 for each power bolt on the train's route
+        def grand_coulee_bonus(route, stops)
+          return 0 unless stops.any? { |s| s.hex.id == self.class::GRAND_COULEE_HEX }
+          return 0 if train_type(route.train) == :etrain && !stops.find { |s| s.hex.id == self.class::GRAND_COULEE_HEX }
+                                                                   .tokened_by?(route.corporation)
+
+          bolts = stops.map { |s| s.hex.id }.uniq.sum { |hex_id| self.class::BOLTS[hex_id] || 0 }
+          bolts * self.class::GRAND_COULEE_BOLT_VALUE
+        end
+
         # In phase: $20 for the industry plus the first city reached along any
         # track leaving the industry, with no other stop in between.
         def industry_revenue(entity)
           return 0 unless industry_in_phase?(entity)
 
+          bonus = industries_of(entity.owner).empty? ? logging_railcar_bonus(entity) : 0
           home = hex_by_id(entity.coordinates)
           town = home.tile.towns.first
           city_value = town ? first_cities_from(home, town).map { |c| phase_revenue(c) }.max.to_i : 0
-          self.class::INDUSTRY_BASE_REVENUE + city_value
+          self.class::INDUSTRY_BASE_REVENUE + city_value + bonus
         end
 
         def phase_revenue(node)
@@ -685,6 +1011,117 @@ module Engine
             end
           end
           cities
+        end
+
+        # --- Majors owning industries ---
+
+        def major_industries
+          @major_industries ||= Hash.new { |h, k| h[k] = [] }
+        end
+
+        def industries_of(entity)
+          return [] if !entity&.corporation? || entity.type != :major
+
+          major_industries[entity.id]
+        end
+
+        # The industry whose home tile `hex` is, if `entity` may work on it
+        def industry_at(entity, hex)
+          return nil unless hex
+          return entity if industry?(entity) && entity.coordinates == hex.id
+
+          industries_of(entity).find { |i| i.coordinates == hex.id }
+        end
+
+        def available_major_tokens(entity)
+          entity.tokens.count { |t| !t.used && t.type == :normal }
+        end
+
+        # 1822 exchange tokens become "use one of the major's own tokens"
+        def remove_exchange_token(entity)
+          token = entity.tokens.reverse.find { |t| !t.used && t.type == :normal }
+          entity.tokens.delete(token) if token
+        end
+
+        def move_exchange_token(_entity); end
+
+        def exchange_tokens(entity)
+          available_major_tokens(entity)
+        end
+
+        def acquire_industry(major, industry)
+          major_industries[major.id] << industry
+          transferred = industry.loans.size
+          major.loans.concat(industry.loans)
+          industry.loans.clear
+          "the #{industry.name} industry marker#{" and #{transferred} loan#{'s' if transferred > 1}" if transferred.positive?}"
+        end
+
+        def winery?(industry)
+          industry_home_tile(industry).name == self.class::WINERY_TILE
+        end
+
+        def resort?(industry)
+          industry_home_tile(industry).name == self.class::RESORT_TILE
+        end
+
+        def winery_or_resort_tile(industry)
+          name = lumber?(industry) ? self.class::RESORT_TILE : self.class::WINERY_TILE
+          @tiles.find { |t| t.name == name }
+        end
+
+        def logging_railcar_bonus(entity)
+          return 0 unless entity.companies.any? { |c| c.id == self.class::COMPANY_LOGGING_RAILCAR }
+
+          mills = industry?(entity) ? [entity] : industries_of(entity)
+          mills.any? { |i| lumber?(i) && industry_in_phase?(i) } ? self.class::LOGGING_RAILCAR_BONUS : 0
+        end
+
+        # Revenue a major earns from its in-phase industries
+        def major_industry_revenue(major)
+          logging_railcar_bonus(major) + industries_of(major).sum do |industry|
+            next 0 unless industry_in_phase?(industry)
+            next winery_revenue(major, industry) if winery?(industry)
+
+            industry_revenue(industry)
+          end
+        end
+
+        # A winery earns $20 plus every city tokened by its major that it can
+        # reach and that is next to water.
+        def winery_revenue(major, industry)
+          graph = graph_for_entity(industry)
+          cities = graph.connected_nodes(industry).keys.select do |node|
+            node.city? && !ferry?(node) && node.tokened_by?(major) && water_adjacent?(node.hex)
+          end
+          self.class::INDUSTRY_BASE_REVENUE + cities.sum { |c| phase_revenue(c) }
+        end
+
+        def pay_resort_bonus(major)
+          resorts = industries_of(major).count { |i| resort?(i) }
+          return if resorts.zero?
+
+          bonus = self.class::RESORT_PRESIDENT_BONUS * resorts
+          @bank.spend(bonus, major.owner)
+          @log << "#{major.owner.name} receives #{format_currency(bonus)} from #{major.name}'s "\
+                  "resort#{'s' if resorts > 1}"
+        end
+
+        def water_adjacent?(hex)
+          hex.all_neighbors.values.any? { |n| n.tile.color == :blue } ||
+            hex.tile.borders.any? { |b| b.type == :water }
+        end
+
+        def mills_owned(entity)
+          return (lumber?(entity) ? 1 : 0) if industry?(entity)
+
+          industries_of(entity).count { |i| lumber?(i) }
+        end
+
+        def orchards_owned(entity)
+          return (orchard?(entity) ? 1 : 0) if industry?(entity)
+
+          industries_of(entity).count { |i| orchard?(i) }
         end
 
         def industry?(entity)
@@ -718,12 +1155,18 @@ module Engine
                   "#{industry.name} starts with #{format_currency(self.class::INDUSTRY_FLOAT_CASH)}"
         end
 
+        def unopened_industries
+          @unopened_industries ||= []
+        end
+
         def remove_industry(company, auctioned: true)
           # Also called from setup_preround, before the id lookup cache exists
           industry = @corporations.find { |c| c.id == company.id[1..] }
           company.close!
           @companies.delete(company)
           @corporations.delete(industry)
+          @hexes.find { |h| h.id == industry.coordinates }&.tile&.remove_reservation!(industry)
+          unopened_industries << industry
           @log << "#{industry.name} is not in this game" unless auctioned
         end
 
@@ -772,7 +1215,10 @@ module Engine
             c.min_price = c.id[0] == self.class::COMPANY_PRIVATE_PREFIX ? self.class::PRIVATE_MIN_BID : c.value
             c.max_price = 10_000
           end
-          @company_trains = {}
+          @company_trains = {
+            'P1' => find_and_remove_train_by_id('4DP-0', buyable: false),
+            'P2' => find_and_remove_train_by_id('2DP-0', buyable: false),
+          }
         end
       end
     end

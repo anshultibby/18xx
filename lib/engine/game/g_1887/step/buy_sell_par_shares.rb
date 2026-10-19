@@ -10,6 +10,8 @@ module Engine
           SUPER_PASS = 'super_pass'
 
           def actions(entity)
+            # Player-owned privates with a choice (e.g. State Park) act here too
+            return super if entity.company?
             return [] unless entity == current_entity
             # The super-pass holder must pass for the rest of the round
             return %w[pass] if @game.super_pass_holder == entity
@@ -55,6 +57,15 @@ module Engine
             return false if @game.no_new_companies? && company.id[0] != @game.class::COMPANY_PRIVATE_PREFIX
 
             super
+          end
+
+          def can_buy?(entity, bundle, available_cash: nil)
+            return false unless super
+
+            corporation = bundle.corporation
+            return true if bundle.owner != corporation || corporation.owner == entity
+
+            corporation.num_ipo_shares - bundle.num_shares >= @game.lobbyist_reserved_shares(corporation)
           end
 
           def get_par_prices(entity, corporation)

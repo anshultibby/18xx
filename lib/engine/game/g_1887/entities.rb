@@ -44,6 +44,114 @@ module Engine
                                    'purchasing a winery or resort.'],
         ].freeze
 
+        PLAIN_TRACK_TILES = %w[7 8 9 80 81 82 83 544 545 546].freeze
+        CITY_TILES = %w[WA41 WA42 WA43 WA44 WA45 WA46 63 448 611 WA47 WA48].freeze
+        OO_TILES = %w[WA12 WA13 WA14 WA15].freeze
+        COAL_HEXES = %w[C15 E13 F16 I19].freeze
+        WATER_BORDER_HEXES = %w[D10 D12 D18 E19 F12 F14 F16 G13 G15 L16 M17].freeze
+        FERRY_HEX_IDS = %w[E9 G9 J12].freeze
+        NATIONAL_PARK_HEXES = %w[B16 H6].freeze
+
+        # Abilities of privates that the engine can express directly; the rest
+        # are handled in game.rb.
+        PRIVATE_ABILITIES = {
+          'P3' => [{
+            type: 'train_discount',
+            discount: 300,
+            owner_type: 'corporation',
+            trains: ['E'],
+            count: 1,
+            closed_when_used_up: true,
+            when: 'buying_train',
+          }],
+          'P6' => [{
+            type: 'token',
+            owner_type: 'corporation',
+            hexes: ['K21'],
+            price: 0,
+            teleport_price: 0,
+            count: 1,
+            extra_action: true,
+            closed_when_used_up: true,
+            when: 'token',
+          }],
+          'P7' => [{
+            type: 'token',
+            owner_type: 'corporation',
+            hexes: FERRY_HEX_IDS,
+            price: 0,
+            teleport_price: 0,
+            count: 1,
+            extra_action: true,
+            extra_slot: true,
+            closed_when_used_up: true,
+            when: 'token',
+          }],
+          'P11' => [{
+            type: 'tile_lay',
+            owner_type: 'corporation',
+            when: %w[track special_track],
+            count: 1,
+            reachable: true,
+            closed_when_used_up: true,
+            hexes: [],
+            tiles: PLAIN_TRACK_TILES,
+            lay_count: 0,
+            upgrade_count: 1,
+            special: true,
+            consume_tile_lay: false,
+          }],
+          'P12' => [{
+            type: 'tile_lay',
+            owner_type: 'corporation',
+            when: %w[track special_track],
+            count: 2,
+            reachable: true,
+            closed_when_used_up: true,
+            hexes: WATER_BORDER_HEXES,
+            tiles: PLAIN_TRACK_TILES + CITY_TILES + OO_TILES,
+            free: true,
+            special: false,
+            consume_tile_lay: false,
+          }],
+          'P13' => [{
+            type: 'tile_lay',
+            owner_type: 'corporation',
+            when: %w[track special_track],
+            count: 1,
+            reachable: true,
+            closed_when_used_up: true,
+            hexes: COAL_HEXES,
+            tiles: CITY_TILES + OO_TILES,
+            free: true,
+            special: true,
+            consume_tile_lay: false,
+          }],
+          'P14' => [{
+            type: 'tile_lay',
+            owner_type: 'corporation',
+            when: %w[track special_track],
+            count: 1,
+            reachable: true,
+            closed_when_used_up: true,
+            hexes: %w[C15 K15],
+            tiles: OO_TILES,
+            free: true,
+            special: true,
+            consume_tile_lay: false,
+          }],
+          'P15' => [{
+            type: 'token',
+            owner_type: 'corporation',
+            hexes: NATIONAL_PARK_HEXES,
+            price: 0,
+            teleport_price: 0,
+            count: 1,
+            extra_action: true,
+            when: 'token',
+          }],
+        }.freeze
+
         # [id, name, home hex, home city index]
         RAILROAD_MINORS = [
           ['2', 'Puget Sound and Grays Harbor', 'C1', 0],
@@ -88,7 +196,15 @@ module Engine
 
         COMPANIES = [
           *PRIVATES.map do |sym, name, desc|
-            { name: "#{sym} #{name}", sym: sym, value: 0, revenue: 10, desc: desc, abilities: [], color: '#89CFF0' }
+            {
+              name: "#{sym} #{name}",
+              sym: sym,
+              value: 0,
+              revenue: 10,
+              desc: desc,
+              abilities: PRIVATE_ABILITIES.fetch(sym, []),
+              color: '#89CFF0',
+            }
           end,
           *RAILROAD_MINORS.map do |id, name, hex, _city|
             {
