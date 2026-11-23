@@ -214,7 +214,7 @@ module Engine
           },
           # Private trains: P1 (a permanent 4D) and P2 (a special permanent 2D)
           { name: '4DP', distance: 4, num: 1, price: 0 },
-          { name: '2DP', distance: 2, num: 1, price: 0 },
+          { name: '2DP', distance: 2, num: 1, price: 0, extra: true },
         ].freeze
 
         UPGRADE_COST_L_TO_2 = 80
@@ -245,7 +245,6 @@ module Engine
         MINOR_12_HOME_HEX = 'G13'
 
         PRIVATE_TRAINS = %w[P1 P2].freeze
-        EXTRA_TRAINS = %w[2DP].freeze
         EXTRA_TRAIN_PERMANENTS = %w[2DP].freeze
         EXTRA_TRAIN_PULLMAN = nil
         LOCAL_TRAINS = %w[L].freeze
