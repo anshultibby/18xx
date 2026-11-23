@@ -160,7 +160,7 @@ module Engine
           ['7', 'Satsop', 'D2', 0],
           ['9', 'Tacoma, Orting, and Southeastern', 'D10', 0],
           ['11', 'Issaquah Valley Trolley', 'F16', 0],
-          ['12', 'Seattle and Walla Walla', 'G13', 0],
+          ['12', 'Seattle-Everett Interurban Railway', nil, nil],
           ['13', 'Discovery and Quilcene', 'H8', 0],
           ['14', 'Everett and Cherry Valley', 'H16', 0],
           ['18', 'Seattle and Montana', 'I15', 0],
@@ -191,8 +191,12 @@ module Engine
           ['PTS', 'Port Townsend Southern', '#f0791f', 'white', 'J10', 0, 'D10'],
           ['GNR', 'Great Northern', '#f6d70d', 'black', 'I19', 0, 'I15'],
           ['UP', 'Union Pacific', '#1f5fbf', 'white', 'E3', 0, 'A5'],
-          ['SWWR', 'Spokane and Walla Walla', '#0a8a3a', 'white', 'J22', 0, 'K21'],
+          ['SWWR', 'Seattle and Walla Walla', '#0a8a3a', 'white', 'J22', 0, 'K21'],
         ].freeze
+        # CPS also has Carbonado/Wilkeson as a destination
+        SECOND_DESTINATIONS = { 'CPS' => 'C15' }.freeze
+        # Seven tokens including destination tokens
+        MAJOR_TOKENS = 7
 
         COMPANIES = [
           *PRIVATES.map do |sym, name, desc|
@@ -212,7 +216,8 @@ module Engine
               sym: "M#{id}",
               value: 100,
               revenue: 0,
-              desc: "A 50% director’s certificate in the associated minor company. Starting location is #{hex}.",
+              desc: 'A 50% director’s certificate in the associated minor company. Starting location is '\
+                    "#{hex || 'Seattle or Ballard (G13), chosen when it starts'}.",
               abilities: [],
               color: '#ffffff',
               text_color: 'black',
@@ -285,7 +290,7 @@ module Engine
               sym: sym,
               name: name,
               logo: "1887/#{sym}",
-              tokens: [0, 100, 100, 100, 100, 100, 100],
+              tokens: [0] + ([100] * (MAJOR_TOKENS - 2 - (SECOND_DESTINATIONS.key?(sym) ? 1 : 0))),
               type: 'major',
               float_percent: 20,
               max_ownership_percent: 100,

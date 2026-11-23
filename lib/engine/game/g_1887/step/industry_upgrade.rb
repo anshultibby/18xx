@@ -33,8 +33,13 @@ module Engine
               "#{@game.industry_track_color} for #{@game.format_currency(amount)}"
           end
 
+          # An industry's first tile counts as a yellow tile lay for the mill bonus
           def after_payment(entity, _amount)
-            behind(entity).each { |i| @game.lay_industry_home_upgrade!(i, @game.industry_track_color) }
+            behind(entity).each do |industry|
+              first_lay = @game.industry_home_tile(industry).color == :white
+              @game.lay_industry_home_upgrade!(industry, @game.industry_track_color)
+              @game.industry_tile_bonus(entity, @game.industry_home_tile(industry), yellow: first_lay)
+            end
           end
         end
 

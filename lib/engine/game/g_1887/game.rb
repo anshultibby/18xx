@@ -11,6 +11,7 @@ require_relative 'round/stock'
 require_relative 'step/acquire_company'
 require_relative 'step/buy_sell_par_shares'
 require_relative 'step/buy_train'
+require_relative 'step/destination_token'
 require_relative 'step/dividend'
 require_relative 'step/final_loan_payoff'
 require_relative 'step/industry_auction'
@@ -70,6 +71,8 @@ module Engine
         INDUSTRY_FLOAT_CASH = 60
         INDUSTRY_HOMES = INDUSTRIES.map(&:last).freeze
         INDUSTRY_BASE_REVENUE = 20
+        # Laid by train companies on the homes of industries not in the game
+        INDUSTRY_TOWN_TILES = %w[WA2 WA4 WA8].freeze
         INDUSTRY_UPGRADE_COST = { yellow: 50, green: 100, brown: 150 }.freeze
         INDUSTRY_TILE_COLORS = %i[white yellow green brown].freeze
         LUMBER_YELLOW_TILE_BONUS = 10
@@ -154,7 +157,7 @@ module Engine
             on: '6',
             train_limit: { minor: 1, major: 2 },
             tiles: %i[yellow green brown],
-            status: %w[can_buy_trains can_convert_concessions can_par minor_float_phase3on],
+            status: %w[can_buy_trains can_convert_concessions can_par full_capitalisation minor_float_phase3on],
             operating_rounds: 2,
           },
           {
@@ -162,7 +165,7 @@ module Engine
             on: '7',
             train_limit: { minor: 1, major: 2 },
             tiles: %i[yellow green brown gray],
-            status: %w[can_buy_trains minor_float_phase3on],
+            status: %w[can_buy_trains full_capitalisation minor_float_phase3on],
             operating_rounds: 2,
           },
         ].freeze
@@ -192,15 +195,16 @@ module Engine
           {
             name: '3D',
             distance: 3,
-            num: 3,
+            num: 4,
             price: 160,
             rusts_on: '6',
             events: [{ 'type' => 'close_unsold_concessions' }, { 'type' => 'ferry_green_slot' }],
           },
-          { name: '3D+', distance: 3, num: 2, price: 160, rusts_on: '7' },
-          { name: '4D+', distance: 4, num: 2, price: 240 },
+          # A "+" train becomes obsolete (rusts after its next run) instead of rusting
+          { name: '3D+', distance: 3, num: 3, price: 160, obsolete_on: '6' },
+          { name: '4D+', distance: 4, num: 2, price: 240, obsolete_on: '7' },
           { name: '5', distance: 5, num: 3, price: 400 },
-          { name: '6', distance: 6, num: 2, price: 500 },
+          { name: '6', distance: 6, num: 2, price: 500, events: [{ 'type' => 'full_capitalisation' }] },
           {
             name: '7',
             distance: 7,
@@ -237,6 +241,8 @@ module Engine
 
         EXCHANGE_TOKENS = MAJORS.to_h { |sym, *| [sym, 0] }.freeze
         TWO_HOME_CORPORATION = 'NP'
+        MINOR_12_ID = '12'
+        MINOR_12_HOME_HEX = 'G13'
 
         PRIVATE_TRAINS = %w[P1 P2].freeze
         EXTRA_TRAINS = %w[2DP].freeze
@@ -264,8 +270,8 @@ module Engine
           'P13' => { acquire: %i[major minor], phase: 1 },
           'P14' => { acquire: %i[major minor], phase: 1 },
           'P15' => { acquire: %i[major], phase: 2 },
-          'P16' => { acquire: %i[major], phase: 1 },
-          'P17' => { acquire: %i[major], phase: 1 },
+          'P16' => { acquire: %i[major minor], phase: 1 },
+          'P17' => { acquire: %i[major minor], phase: 1 },
         }.freeze
         COMPANY_LOGGING_RAILCAR = 'P4'
         COMPANY_PENITENTIARY = 'P5'
@@ -276,6 +282,8 @@ module Engine
         COMPANY_LATE_INDUSTRY = 'P16'
         COMPANY_TOURISM_GRANT = 'P17'
         LOGGING_RAILCAR_BONUS = 20
+        LOGGING_RAILCAR_MAX_PRICE = 100
+        LATE_INDUSTRY_CASH_STEP = 20
         PENITENTIARY_BONUS = 30
         PENITENTIARY_HEXES = { 'C1' => 'Aberdeen', 'E21' => 'Tri-Cities' }.freeze
         ECOTOURISM_BONUS = 20
@@ -349,6 +357,34 @@ module Engine
 
               !(corporation.corporation? && corporation.type == :major && tokened_by?(corporation))
             end
+          end
+        end
+
+        # On a tile with both through track and spokes, a route may leave the
+        # town by a spoke only if it starts there. The engine only stops walks
+        # arriving on a terminal path, so without this the auto-router keeps
+        # extending routes that can never be legal.
+        module SpokeTown
+          def walk(visited_paths: {}, skip_paths: nil, **opts, &block)
+            unless visited_paths.empty?
+              spokes = paths.select(&:terminal?).to_h { |p| [p, true] }
+              skip_paths = skip_paths ? skip_paths.merge(spokes) : spokes
+            end
+            super(visited_paths: visited_paths, skip_paths: skip_paths, **opts, &block)
+          end
+        end
+
+        def init_tiles
+          super.each { |tile| extend_spoke_towns(tile) }
+        end
+
+        def add_extra_tile(tile)
+          super.tap { |new_tile| extend_spoke_towns(new_tile) }
+        end
+
+        def extend_spoke_towns(tile)
+          tile.towns.each do |town|
+            town.extend(SpokeTown) if town.paths.any?(&:terminal?) && !town.paths.all?(&:terminal?)
           end
         end
 
@@ -491,10 +527,7 @@ module Engine
             step = self.class::CAPITAL_INFUSION_STEP
             (1..(max / step)).to_h { |n| [(n * step).to_s, "Move #{format_currency(n * step)} to #{owner.name}"] }
           when self.class::COMPANY_LATE_INDUSTRY
-            return {} if time != :track || !owner&.corporation? || owner.type != :major
-            return {} if industries_of(owner).size >= self.class::MAX_MAJOR_INDUSTRIES
-
-            unopened_industries.to_h { |i| [i.id, "Acquire #{i.name} (#{lumber?(i) ? 'lumber mill' : 'orchard'})"] }
+            late_industry_choices(owner, time)
           else
             {}
           end
@@ -514,12 +547,78 @@ module Engine
             owner.owner.spend(amount, owner)
             @log << "#{owner.owner.name} moves #{format_currency(amount)} into #{owner.name} (#{company.name})"
           when self.class::COMPANY_LATE_INDUSTRY
-            industry = unopened_industries.find { |i| i.id == choice }
-            unopened_industries.delete(industry)
-            major_industries[owner.id] << industry
-            @log << "#{owner.name} acquires the unopened #{industry.name} industry (#{company.name})"
+            if owner.player?
+              id, amount = choice.split(':')
+              late_industry_par!(owner, unopened_industries.find { |i| i.id == id }, amount.to_i)
+            else
+              industry = unopened_industries.find { |i| i.id == choice }
+              unopened_industries.delete(industry)
+              major_industries[owner.id] << industry
+              @log << "#{owner.name} acquires the unopened #{industry.name} industry (#{company.name})"
+            end
           end
           company.close!
+        end
+
+        # Once a company holds the Logging Railcar, other companies may buy it
+        # from that company for $0-$100 during train buying.
+        def company_bought(company, entity)
+          super
+          return if company.id != self.class::COMPANY_LOGGING_RAILCAR
+
+          company.min_price = 0
+          company.max_price = self.class::LOGGING_RAILCAR_MAX_PRICE
+        end
+
+        # The company purchase panel asks with no entity: offer the Logging
+        # Railcar to the company buying trains.
+        def purchasable_companies(entity = nil)
+          return super if entity
+
+          step = @round.active_step
+          step.is_a?(G1887::Step::BuyTrain) ? [step.logging_railcar(step.current_entity)].compact : []
+        end
+
+        # Industries that never started and whose hex has no town tile
+        def late_industries
+          unopened_industries.select { |i| hex_by_id(i.coordinates).tile.preprinted }
+        end
+
+        # A major may take an unopened industry in its track step; a player may
+        # start one in the stock round, funding it from their own cash.
+        def late_industry_choices(owner, time)
+          kind = ->(i) { lumber?(i) ? 'lumber mill' : 'orchard' }
+          if owner&.corporation?
+            return {} if time != :track || owner.type != :major
+            return {} if industries_of(owner).size >= self.class::MAX_MAJOR_INDUSTRIES
+
+            return late_industries.to_h { |i| [i.id, "Acquire #{i.name} (#{kind[i]})"] }
+          end
+          return {} if !owner&.player? || time != :stock_round
+
+          step = self.class::LATE_INDUSTRY_CASH_STEP
+          amounts = (self.class::INDUSTRY_FLOAT_CASH..owner.cash).step(step).to_a
+          late_industries.each_with_object({}) do |industry, choices|
+            amounts.each do |amount|
+              choices["#{industry.id}:#{amount}"] = "Start #{industry.name} (#{kind[industry]}) with "\
+                                                    "#{format_currency(amount)}"
+            end
+          end
+        end
+
+        # The player buys the industry's certificate at $30 and puts `amount`
+        # in all into its treasury.
+        def late_industry_par!(player, industry, amount)
+          raise GameError, "#{player.name} cannot afford #{format_currency(amount)}" if amount > player.cash
+
+          unopened_industries.delete(industry)
+          @corporations << industry
+          share_price = @stock_market.market.first.find { |sp| sp&.price == self.class::INDUSTRY_PAR_PRICE }
+          par_corporation(industry, share_price)
+          @share_pool.buy_shares(player, industry.shares.first.to_bundle, allow_president_change: true)
+          paid = industry.cash
+          player.spend(amount - paid, industry) if amount > paid
+          @log << "#{player.name} starts #{industry.name} with #{format_currency(amount)} (Late Industry)"
         end
 
         # A player (or company) owning State Park may turn one of its own
@@ -553,8 +652,7 @@ module Engine
           old_tile = hex.tile
           tile = @tiles.find { |t| t.name == self.class::STATE_PARK_TILES[lumber?(industry) ? :lumber : :orchard] }
           tile.rotate!((0..5).find { |r| tile.rotate!(r) && (old_tile.exits - tile.exits).empty? })
-          @tiles.delete(tile)
-          @tiles << old_tile unless old_tile.preprinted
+          update_tile_lists(tile, old_tile)
           hex.lay(tile)
           @log << "#{industry.name} becomes a state park; #{president.name} receives #{format_currency(value)}"
           close_corporation(industry)
@@ -676,7 +774,7 @@ module Engine
             G1822::Step::SpecialTrack,
             G1822::Step::SpecialToken,
             G1887::Step::Track,
-            G1822::Step::DestinationToken,
+            G1887::Step::DestinationToken,
             G1822::Step::Token,
             G1887::Step::RocketTrain,
             G1822::Step::Route,
@@ -761,6 +859,11 @@ module Engine
           @corporations.map(&:id)
         end
 
+        # Minor 12 starts in whichever Seattle & Ballard city its owner picks
+        def home_token_locations(corporation)
+          [hex_by_id(self.class::MINOR_12_HOME_HEX)] if corporation.id == self.class::MINOR_12_ID
+        end
+
         # The three final ORs only run trains and industries: no track, tokens,
         # train purchases or loans.
         def final_operating_round(round_num)
@@ -799,12 +902,19 @@ module Engine
 
         # Only an industry may upgrade its own home tile, and it may jump
         # straight to the current phase's color.
+        # Train companies may only lay the industry town tiles, and only on the
+        # home of an industry that is not in the game.
         def upgrades_to?(from, to, special = false, selected_company: nil)
           return super unless self.class::INDUSTRY_HOMES.include?(from.hex&.id)
-          return false unless @upgrading_industry_home
+          return self.class::INDUSTRY_TOWN_TILES.include?(to.name) && super if unopened_industry_hex?(from.hex)
+          return false if !@upgrading_industry_home || self.class::INDUSTRY_TOWN_TILES.include?(to.name)
 
           colors = %i[white yellow green brown gray]
           to.label.to_s == from.label.to_s && colors.index(to.color).to_i > colors.index(from.color).to_i
+        end
+
+        def unopened_industry_hex?(hex)
+          unopened_industries.any? { |i| i.coordinates == hex.id }
         end
 
         def industry_home_tile(entity)
@@ -851,13 +961,17 @@ module Engine
           cost = industry_home_upgrade_cost(industry)
           if cost.positive? && payer.cash >= cost
             label = home.label.to_s
-            tiles.concat(@tiles.select { |t| t.color == industry_target_color && t.label.to_s == label }.uniq(&:name))
+            tiles.concat(industry_tiles.select { |t| t.color == industry_target_color && t.label.to_s == label }.uniq(&:name))
           end
           if payer.corporation? && payer.type == :major && home.color != :gray &&
              (special = winery_or_resort_tile(industry)) && payer.cash >= winery_resort_cost(payer)
             tiles << special
           end
           tiles
+        end
+
+        def industry_tiles
+          @tiles.reject { |t| self.class::INDUSTRY_TOWN_TILES.include?(t.name) }
         end
 
         def winery_resort_cost(entity)
@@ -873,8 +987,8 @@ module Engine
           grant.close!
         end
 
-        def industry_tile_bonus(entity, tile)
-          return if tile.color != :yellow || !entity.corporation?
+        def industry_tile_bonus(entity, tile, yellow: tile.color == :yellow)
+          return if !yellow || !entity.corporation?
 
           mills = mills_owned(entity)
           return if mills.zero?
@@ -891,14 +1005,13 @@ module Engine
           hex = hex_by_id(entity.coordinates)
           old_tile = hex.tile
           label = old_tile.label.to_s
-          tile = @tiles.find { |t| t.color == target && t.label.to_s == label }
+          tile = industry_tiles.find { |t| t.color == target && t.label.to_s == label }
           rotation = (0..5).find do |r|
             tile.rotate!(r)
             (old_tile.exits - tile.exits).empty?
           end
           tile.rotate!(rotation)
-          @tiles.delete(tile)
-          @tiles << old_tile unless old_tile.preprinted
+          update_tile_lists(tile, old_tile)
           hex.lay(tile)
           clear_graph_for_entity(entity)
         end
@@ -915,9 +1028,36 @@ module Engine
           train.name.include?('D')
         end
 
-        # Ferries are free stops: they don't count towards a train's length
+        # Ferries are free stops: they don't count towards a train's length.
+        # With Ecotourism, so are parks for one of the major's trains.
         def check_distance(route, visits)
-          super(route, visits.reject { |v| ferry?(v) })
+          eco = ecotourism_route?(route)
+          super(route, visits.reject { |v| ferry?(v) || (eco && park?(v)) })
+        end
+
+        # A route without a token may still reach one if extended, but a route
+        # that is already too long never becomes legal: say so, so the
+        # auto-router stops extending it. Majors' graphs include their
+        # industries' track, which has no tokens to cut those walks short.
+        def check_route_token(route, token)
+          return super if token
+
+          check_distance(route, route.visited_stops)
+          super
+        end
+
+        def park?(node)
+          self.class::NATIONAL_PARK_HEXES.include?(node.hex.id) ||
+            self.class::STATE_PARK_TILES.value?(node.hex.tile.name)
+        end
+
+        # The first of the major's routes that visits a park
+        def ecotourism_route?(route)
+          corporation = route.corporation
+          return false unless corporation.companies.any? { |c| c.id == self.class::COMPANY_ECOTOURISM }
+
+          routes = route.routes.empty? ? [route] : route.routes
+          routes.find { |r| r.visited_stops.any? { |s| park?(s) } } == route
         end
 
         # Only a major with a token on a ferry may run across it, and a route
@@ -928,16 +1068,70 @@ module Engine
           ferries = visits.select { |v| ferry?(v) }
           return if ferries.empty?
 
+          # No longer route can fix these, so raise RouteTooLong: it stops the
+          # auto-router extending the route
           corporation = route.corporation
-          raise GameError, 'Only majors may run ferries' unless corporation.type == :major
+          raise RouteTooLong, 'Only majors may run ferries' unless corporation.type == :major
           if ferries.any? { |f| !f.tokened_by?(corporation) }
-            raise GameError, "#{corporation.name} needs a token on a ferry to run across it"
+            raise RouteTooLong, "#{corporation.name} needs a token on a ferry to run across it"
           end
-          raise GameError, 'A route cannot end on a ferry' if ferry?(visits.first) || ferry?(visits.last)
+          return if !ferry?(visits.first) && !ferry?(visits.last)
+
+          # Too long already: let the auto-router stop extending it
+          check_distance(route, visits)
+          raise GameError, 'A route cannot end on a ferry'
+        end
+
+        def destination_hexes(corporation)
+          [corporation.destination_coordinates, self.class::SECOND_DESTINATIONS[corporation.id]].compact
+        end
+
+        def setup_destinations
+          super
+          self.class::SECOND_DESTINATIONS.each do |id, hex_id|
+            corporation = corporation_by_id(id)
+            hex = hex_by_id(hex_id)
+            corporation.add_ability(Ability::Base.new(type: 'base',
+                                                      description: "Destination: #{hex.location_name} (#{hex.name})"))
+            corporation.tokens << Engine::Token.new(corporation, logo: "#{corporation.destination_icon}.svg",
+                                                                 simple_logo: "#{corporation.destination_icon}.svg",
+                                                                 type: :destination)
+            hex.tile.icons << Part::Icon.new(corporation.destination_icon.to_s, "#{id}_destination", owner: corporation)
+          end
+        end
+
+        # Each destination token doubles its city on one route a turn (1822
+        # allows only one bonus a turn; CPS has two destinations).
+        def destination_bonus(_routes)
+          nil
+        end
+
+        def destination_bonuses(routes)
+          entity = routes.first&.train&.owner
+          return {} if !entity&.corporation? || entity.type != :major
+
+          home = entity.tokens.first
+          bonuses = Hash.new(0)
+          entity.tokens.select { |t| t.used && t.type == :destination }.each do |token|
+            values = routes.map do |route|
+              cities = route.visited_stops.select(&:city?)
+              next if cities.none? { |c| c.tokens.include?(home) } || cities.none? { |c| c.tokens.include?(token) }
+
+              [route, token.city.route_revenue(route.phase, route.train)]
+            end
+            best = values.compact.max_by(&:last)
+            bonuses[best.first] += best.last if best
+          end
+          bonuses
+        end
+
+        def revenue_str(route)
+          bonus = destination_bonuses(route.routes)[route]
+          bonus.positive? ? "#{super} (#{format_currency(bonus)})" : super
         end
 
         def revenue_for(route, stops)
-          revenue = super
+          revenue = super + destination_bonuses(route.routes)[route]
           # D trains double every industry on the route
           if d_train?(route.train)
             revenue += stops.select { |s| industry_stop?(s) }.sum { |s| s.route_revenue(route.phase, route.train) }

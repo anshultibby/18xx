@@ -95,13 +95,14 @@ module Engine
             raise GameError, "#{entity.name} cannot afford #{@game.format_currency(cost)}" if cost > entity.cash
 
             old_tile = hex.tile
+            first_lay = old_tile.color == :white && !special
             @game.upgrading_industry_home = true
             begin
               lay_tile(action, extra_cost: cost)
             ensure
               @game.upgrading_industry_home = false
             end
-            @game.industry_tile_bonus(entity, action.tile)
+            @game.industry_tile_bonus(entity, action.tile, yellow: first_lay)
             if special
               @game.used_tourism_grant(entity)
               @round.wineries_resorts_started += 1
