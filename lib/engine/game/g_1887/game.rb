@@ -613,6 +613,8 @@ module Engine
 
           unopened_industries.delete(industry)
           @corporations << industry
+          # Industries left out at setup were never in the id lookup cache
+          @_corporations[industry.id] = industry
           share_price = @stock_market.market.first.find { |sp| sp&.price == self.class::INDUSTRY_PAR_PRICE }
           par_corporation(industry, share_price)
           @share_pool.buy_shares(player, industry.shares.first.to_bundle, allow_president_change: true)
