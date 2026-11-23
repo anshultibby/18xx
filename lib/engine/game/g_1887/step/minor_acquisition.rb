@@ -41,6 +41,14 @@ module Engine
             end
           end
 
+          # Minor 12 picks its city, so it has no home coordinates: use the
+          # city its token is in
+          def remove_minor_token
+            minor_city = @selected_minor.tokens.first.city
+            minor_city.delete_token!(@selected_minor.tokens.first,
+                                     remove_slot: minor_city.slots > @game.min_city_slots(minor_city))
+          end
+
           def extra_transfers(minor, entity)
             return unless @game.industry?(minor)
 
