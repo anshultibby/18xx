@@ -70,6 +70,7 @@ module Engine
         INDUSTRY_UPGRADE_COST = { yellow: 50, green: 100, brown: 150 }.freeze
         INDUSTRY_TILE_COLORS = %i[white yellow green brown].freeze
         LUMBER_YELLOW_TILE_BONUS = 10
+        MAX_MAJOR_INDUSTRIES = 3
         PHASE_2_TRAIN = '2D'
 
         LOAN_VALUE = 100
@@ -818,6 +819,26 @@ module Engine
 
           bolts = stops.map { |s| s.hex.id }.uniq.sum { |hex_id| self.class::BOLTS[hex_id] || 0 }
           bolts * self.class::GRAND_COULEE_BOLT_VALUE
+        end
+
+        # --- Majors owning industries ---
+
+        def major_industries
+          @major_industries ||= Hash.new { |h, k| h[k] = [] }
+        end
+
+        def industries_of(entity)
+          return [] if !entity&.corporation? || entity.type != :major
+
+          major_industries[entity.id]
+        end
+
+        def acquire_industry(major, industry)
+          major_industries[major.id] << industry
+          transferred = industry.loans.size
+          major.loans.concat(industry.loans)
+          industry.loans.clear
+          "the #{industry.name} industry marker#{" and #{transferred} loan#{'s' if transferred > 1}" if transferred.positive?}"
         end
 
         def mills_owned(entity)
