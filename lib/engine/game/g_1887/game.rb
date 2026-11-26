@@ -196,6 +196,7 @@ module Engine
         UPGRADE_COST_L_TO_2 = 80
 
         SUPER_PASS_CASH = 20
+        PAR_BOXES_PER_PRICE = 2
 
         EVENTS_TEXT = {
           'close_unsold_concessions' =>
@@ -318,6 +319,25 @@ module Engine
             @companies.delete(company)
           end
           @log << '-- Concessions are no longer auctioned; unsold majors may be started directly --'
+        end
+
+        # Each major par price has two boxes; each box can be used once
+        def par_box_available?(share_price)
+          par_box_usage[share_price.price] < self.class::PAR_BOXES_PER_PRICE
+        end
+
+        def par_box_usage
+          @par_box_usage ||= Hash.new(0)
+        end
+
+        def after_par(corporation)
+          super
+          return unless corporation.type == :major
+
+          price = corporation.par_price.price
+          par_box_usage[price] += 1
+          @log << "#{corporation.name} takes a #{format_currency(price)} par box "\
+                  "(#{self.class::PAR_BOXES_PER_PRICE - par_box_usage[price]} left)"
         end
 
         def remove_unbid_private(company)

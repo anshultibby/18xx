@@ -49,6 +49,10 @@ module Engine
             @game.take_super_pass(entity)
             pass!
           end
+
+          def get_par_prices(entity, corporation)
+            super.select { |p| @game.par_box_available?(p) }
+          end
         end
       end
     end
