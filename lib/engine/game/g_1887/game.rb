@@ -274,6 +274,8 @@ module Engine
         COMPANY_PENITENTIARY = 'P5'
         PENITENTIARY_BONUS = 30
         PENITENTIARY_HEXES = { 'C1' => 'Aberdeen', 'E21' => 'Tri-Cities' }.freeze
+        COMPANY_STATE_PARK = 'P8'
+        STATE_PARK_TILES = { lumber: 'WA16', orchard: 'WA17' }.freeze
         COMPANY_MTONR = nil
         COMPANY_LCDR = nil
         COMPANY_EGR = nil
@@ -529,6 +531,8 @@ module Engine
             self.class::PENITENTIARY_HEXES.transform_values do |name|
               "+#{format_currency(self.class::PENITENTIARY_BONUS)} at #{name}"
             end
+          when self.class::COMPANY_STATE_PARK
+            state_park_choices(owner, time)
           else
             {}
           end
@@ -541,8 +545,48 @@ module Engine
             @penitentiary_hex = choice
             @log << "#{owner.name} uses #{company.name}: #{self.class::PENITENTIARY_HEXES[choice]} is worth "\
                     "#{format_currency(self.class::PENITENTIARY_BONUS)} more for everyone"
+          when self.class::COMPANY_STATE_PARK
+            state_park!(corporation_by_id(choice))
           end
           company.close!
+        end
+
+        # A player (or company) owning State Park may turn one of its own
+        # unmerged industries into a state park
+        def state_park_choices(owner, time)
+          president = owner&.corporation? ? owner.owner : owner
+          return {} unless president&.player?
+
+          in_stock_round = owner.player? && time == :stock_round
+          in_track_step = owner.corporation? && time == :track
+          return {} if !in_stock_round && !in_track_step
+
+          @corporations.select { |c| industry?(c) && c.floated? && c.owner == president }
+                       .to_h { |i| [i.id, "Turn #{i.name} into a state park (#{format_currency(i.share_price.price * 2)})"] }
+        end
+
+        def state_park!(industry)
+          president = industry.owner
+          value = industry.share_price.price * 2
+          @bank.spend(value, president)
+          owed = industry.loans.sum(&:amount)
+          if owed.positive?
+            from_treasury = [industry.cash, owed].min
+            industry.spend(from_treasury, @bank) if from_treasury.positive?
+            president.spend(owed - from_treasury, @bank) if owed > from_treasury
+            @loans.concat(industry.loans)
+            industry.loans.clear
+          end
+
+          hex = hex_by_id(industry.coordinates)
+          old_tile = hex.tile
+          tile = @tiles.find { |t| t.name == self.class::STATE_PARK_TILES[lumber?(industry) ? :lumber : :orchard] }
+          tile.rotate!((0..5).find { |r| tile.rotate!(r) && (old_tile.exits - tile.exits).empty? })
+          update_tile_lists(tile, old_tile)
+          hex.lay(tile)
+          @log << "#{industry.name} becomes a state park; #{president.name} receives #{format_currency(value)}"
+          close_corporation(industry)
+          clear_graph
         end
 
         # Once a company holds the Logging Railcar, other companies may buy it
@@ -754,7 +798,7 @@ module Engine
         def industry_upgrade_colors(entity, target = industry_target_color)
           colors = self.class::INDUSTRY_TILE_COLORS
           current = colors.index(industry_home_tile(entity).color)
-          return [] unless current # gray: resort or winery
+          return [] unless current # gray: resort, winery or state park
 
           colors[(current + 1)..colors.index(target)] || []
         end

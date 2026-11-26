@@ -10,6 +10,7 @@ module Engine
           SUPER_PASS = 'super_pass'
 
           def actions(entity)
+            # Player-owned privates with a choice (e.g. State Park) act here too
             return super if entity.company?
             return [] unless entity == current_entity
             # The super-pass holder must pass for the rest of the round
