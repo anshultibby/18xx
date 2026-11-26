@@ -59,6 +59,15 @@ module Engine
             super
           end
 
+          def can_buy?(entity, bundle, available_cash: nil)
+            return false unless super
+
+            corporation = bundle.corporation
+            return true if bundle.owner != corporation || corporation.owner == entity
+
+            corporation.num_ipo_shares - bundle.num_shares >= @game.lobbyist_reserved_shares(corporation)
+          end
+
           def get_par_prices(entity, corporation)
             super.select { |p| @game.par_box_available?(p) }
           end

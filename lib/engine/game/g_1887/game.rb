@@ -276,6 +276,10 @@ module Engine
         PENITENTIARY_HEXES = { 'C1' => 'Aberdeen', 'E21' => 'Tri-Cities' }.freeze
         COMPANY_STATE_PARK = 'P8'
         STATE_PARK_TILES = { lumber: 'WA16', orchard: 'WA17' }.freeze
+        COMPANY_LOBBYISTS = 'P9'
+        LOBBYIST_SHARES = 1
+        LOBBYIST_SHARES_WITH_OLYMPIA = 2
+        OLYMPIA_HEX = 'C5'
         COMPANY_MTONR = nil
         COMPANY_LCDR = nil
         COMPANY_EGR = nil
@@ -587,6 +591,15 @@ module Engine
           @log << "#{industry.name} becomes a state park; #{president.name} receives #{format_currency(value)}"
           close_corporation(industry)
           clear_graph
+        end
+
+        # Lobbyists: other players cannot buy the owning company's last one (or
+        # two, with a token in Olympia) treasury shares.
+        def lobbyist_reserved_shares(corporation)
+          return 0 unless corporation.companies.any? { |c| c.id == self.class::COMPANY_LOBBYISTS }
+
+          olympia = hex_by_id(self.class::OLYMPIA_HEX).tile.cities.any? { |c| c.tokened_by?(corporation) }
+          olympia ? self.class::LOBBYIST_SHARES_WITH_OLYMPIA : self.class::LOBBYIST_SHARES
         end
 
         # Once a company holds the Logging Railcar, other companies may buy it
