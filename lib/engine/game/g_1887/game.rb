@@ -6,6 +6,7 @@ require_relative 'entities'
 require_relative 'map'
 require_relative 'meta'
 require_relative 'round/industry_auction'
+require_relative 'round/redemption'
 require_relative 'round/stock'
 require_relative 'step/acquire_company'
 require_relative 'step/buy_sell_par_shares'
@@ -17,6 +18,7 @@ require_relative 'step/industry_upgrade'
 require_relative 'step/loan_interest'
 require_relative 'step/minor_acquisition'
 require_relative 'step/payoff_loan'
+require_relative 'step/pool_redemption'
 require_relative 'step/take_loan'
 require_relative 'step/track'
 
@@ -281,11 +283,27 @@ module Engine
         end
 
         def next_round!
-          return super unless @round.is_a?(G1887::Round::IndustryAuction)
+          case @round
+          when G1887::Round::Stock
+            return super if @finished
 
-          init_round_finished
-          reorder_players_least_cash
-          @round = new_stock_round
+            if redemption_corporations.empty?
+              apply_pool_share_drops
+              super
+            else
+              @log << '-- Redemptions --'
+              @round = G1887::Round::Redemption.new(self, [G1887::Step::PoolRedemption], round_num: @round.round_num)
+            end
+          when G1887::Round::Redemption
+            apply_pool_share_drops
+            @round = G1822::Round::Choices.new(self, choose_step, round_num: @round.round_num)
+          when G1887::Round::IndustryAuction
+            init_round_finished
+            reorder_players_least_cash
+            @round = new_stock_round
+          else
+            super
+          end
         end
 
         attr_reader :super_pass_holder
@@ -351,6 +369,26 @@ module Engine
 
           bundle.num_shares.times { @stock_market.move_left(corporation) }
           log_share_price(corporation, old_price)
+        end
+
+        # Majors that may redeem pool shares at the end of a stock round,
+        # highest share price first
+        def redemption_corporations
+          @corporations
+            .select { |c| c.type == :major && c.floated? && !@share_pool.shares_of(c).empty? }
+            .sort_by { |c| [-c.share_price.price, @corporations.index(c)] }
+        end
+
+        # After redemptions, the price drops one space per share left in the pool
+        def apply_pool_share_drops
+          @corporations.select { |c| c.type == :major && c.floated? }.each do |corporation|
+            in_pool = @share_pool.shares_of(corporation).sum(&:num_shares)
+            next if in_pool.zero?
+
+            old_price = corporation.share_price
+            in_pool.times { @stock_market.move_left(corporation) }
+            log_share_price(corporation, old_price)
+          end
         end
 
         def remove_unbid_private(company)
