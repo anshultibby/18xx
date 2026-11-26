@@ -70,6 +70,8 @@ module Engine
         INDUSTRY_PAR_PRICE = 30
         INDUSTRY_FLOAT_CASH = 60
         INDUSTRY_HOMES = INDUSTRIES.map(&:last).freeze
+        # Laid by train companies on the homes of industries not in the game
+        INDUSTRY_TOWN_TILES = %w[WA2 WA4 WA8].freeze
         INDUSTRY_BASE_REVENUE = 20
         INDUSTRY_UPGRADE_COST = { yellow: 50, green: 100, brown: 150 }.freeze
         INDUSTRY_TILE_COLORS = %i[white yellow green brown].freeze
@@ -828,12 +830,19 @@ module Engine
 
         # Only an industry may upgrade its own home tile, and it may jump
         # straight to the current phase's color.
+        # Train companies may only lay the industry town tiles, and only on the
+        # home of an industry that is not in the game.
         def upgrades_to?(from, to, special = false, selected_company: nil)
           return super unless self.class::INDUSTRY_HOMES.include?(from.hex&.id)
-          return false unless @upgrading_industry_home
+          return self.class::INDUSTRY_TOWN_TILES.include?(to.name) && super if unopened_industry_hex?(from.hex)
+          return false if !@upgrading_industry_home || self.class::INDUSTRY_TOWN_TILES.include?(to.name)
 
           colors = %i[white yellow green brown gray]
           to.label.to_s == from.label.to_s && colors.index(to.color).to_i > colors.index(from.color).to_i
+        end
+
+        def unopened_industry_hex?(hex)
+          unopened_industries.any? { |i| i.coordinates == hex.id }
         end
 
         def industry_home_tile(entity)
@@ -880,13 +889,17 @@ module Engine
           cost = industry_home_upgrade_cost(industry)
           if cost.positive? && payer.cash >= cost
             label = home.label.to_s
-            tiles.concat(@tiles.select { |t| t.color == industry_target_color && t.label.to_s == label }.uniq(&:name))
+            tiles.concat(industry_tiles.select { |t| t.color == industry_target_color && t.label.to_s == label }.uniq(&:name))
           end
           if payer.corporation? && payer.type == :major && home.color != :gray &&
              (special = winery_or_resort_tile(industry)) && payer.cash >= winery_resort_cost(payer)
             tiles << special
           end
           tiles
+        end
+
+        def industry_tiles
+          @tiles.reject { |t| self.class::INDUSTRY_TOWN_TILES.include?(t.name) }
         end
 
         def winery_resort_cost(_entity)
@@ -911,7 +924,7 @@ module Engine
           hex = hex_by_id(entity.coordinates)
           old_tile = hex.tile
           label = old_tile.label.to_s
-          tile = @tiles.find { |t| t.color == target && t.label.to_s == label }
+          tile = industry_tiles.find { |t| t.color == target && t.label.to_s == label }
           rotation = (0..5).find do |r|
             tile.rotate!(r)
             (old_tile.exits - tile.exits).empty?
@@ -1254,12 +1267,18 @@ module Engine
           @companies.delete(company)
         end
 
+        def unopened_industries
+          @unopened_industries ||= []
+        end
+
         def remove_industry!(company, auctioned: true)
           # Also called from setup_preround, before the id lookup cache exists
           industry = @corporations.find { |c| c.id == company.id[1..] }
           company.close!
           @companies.delete(company)
           @corporations.delete(industry)
+          @hexes.find { |h| h.id == industry.coordinates }&.tile&.remove_reservation!(industry)
+          unopened_industries << industry
           @log << "#{industry.name} is not in this game" unless auctioned
         end
 
