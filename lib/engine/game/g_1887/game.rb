@@ -219,6 +219,10 @@ module Engine
         }.freeze
 
         FERRY_HEXES = %w[E9 G9 J12].freeze
+        GRAND_COULEE_HEX = 'K21'
+        GRAND_COULEE_BOLT_VALUE = 20
+        # Power bolts printed on the map: one each, two in Seattle
+        BOLTS = { 'J22' => 1, 'M15' => 1, 'I15' => 1, 'D10' => 1, 'C5' => 1, 'G13' => 2 }.freeze
 
         EXCHANGE_TOKENS = MAJORS.to_h { |sym, *| [sym, 0] }.freeze
         TWO_HOME_CORPORATION = 'NP'
@@ -802,7 +806,17 @@ module Engine
           if d_train?(route.train)
             revenue += stops.select { |s| industry_stop?(s) }.sum { |s| s.route_revenue(route.phase, route.train) }
           end
-          revenue
+          revenue + grand_coulee_bonus(route, stops)
+        end
+
+        # Grand Coulee is worth $20 for each power bolt on the train's route
+        def grand_coulee_bonus(route, stops)
+          return 0 unless stops.any? { |s| s.hex.id == self.class::GRAND_COULEE_HEX }
+          return 0 if train_type(route.train) == :etrain && !stops.find { |s| s.hex.id == self.class::GRAND_COULEE_HEX }
+                                                                   .tokened_by?(route.corporation)
+
+          bolts = stops.map { |s| s.hex.id }.uniq.sum { |hex_id| self.class::BOLTS[hex_id] || 0 }
+          bolts * self.class::GRAND_COULEE_BOLT_VALUE
         end
 
         def mills_owned(entity)
