@@ -44,6 +44,8 @@ module Engine
                                    'purchasing a winery or resort.'],
         ].freeze
 
+        FERRY_HEX_IDS = %w[E9 G9 J12].freeze
+
         # Abilities of privates that the engine can express directly; the rest
         # are handled in game.rb.
         PRIVATE_ABILITIES = {
@@ -55,6 +57,29 @@ module Engine
             count: 1,
             closed_when_used_up: true,
             when: 'buying_train',
+          }],
+          'P6' => [{
+            type: 'token',
+            owner_type: 'corporation',
+            hexes: ['K21'],
+            price: 0,
+            teleport_price: 0,
+            count: 1,
+            extra_action: true,
+            closed_when_used_up: true,
+            when: 'token',
+          }],
+          'P7' => [{
+            type: 'token',
+            owner_type: 'corporation',
+            hexes: FERRY_HEX_IDS,
+            price: 0,
+            teleport_price: 0,
+            count: 1,
+            extra_action: true,
+            extra_slot: true,
+            closed_when_used_up: true,
+            when: 'token',
           }],
         }.freeze
 
