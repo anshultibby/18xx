@@ -44,6 +44,20 @@ module Engine
                                    'purchasing a winery or resort.'],
         ].freeze
 
+        # Abilities of privates that the engine can express directly; the rest
+        # are handled in game.rb.
+        PRIVATE_ABILITIES = {
+          'P3' => [{
+            type: 'train_discount',
+            discount: 300,
+            owner_type: 'corporation',
+            trains: ['E'],
+            count: 1,
+            closed_when_used_up: true,
+            when: 'buying_train',
+          }],
+        }.freeze
+
         # [id, name, home hex, home city index]
         RAILROAD_MINORS = [
           ['2', 'Puget Sound and Grays Harbor', 'C1', 0],
@@ -92,7 +106,15 @@ module Engine
 
         COMPANIES = [
           *PRIVATES.map do |sym, name, desc|
-            { name: "#{sym} #{name}", sym: sym, value: 0, revenue: 10, desc: desc, abilities: [], color: '#89CFF0' }
+            {
+              name: "#{sym} #{name}",
+              sym: sym,
+              value: 0,
+              revenue: 10,
+              desc: desc,
+              abilities: PRIVATE_ABILITIES.fetch(sym, []),
+              color: '#89CFF0',
+            }
           end,
           *RAILROAD_MINORS.map do |id, name, hex, _city|
             {
