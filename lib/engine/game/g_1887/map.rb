@@ -123,309 +123,309 @@ module Engine
         TILES = {
           'WA12' =>
             {
-              'count' => 2,
+              'count' => 'unlimited',
               'color' => 'yellow',
               'code' => 'city=revenue:20;city=revenue:20;path=a:0,b:_0;path=a:4,b:_1;label=OO',
             },
           'WA26' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'yellow',
               'code' => 'city=revenue:40,slots:2;city=revenue:40;path=a:1,b:_0;path=a:2,b:_0;'\
                         'path=a:5,b:_1;label=S',
             },
           'WA27' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'yellow',
               'code' => 'city=revenue:40;city=revenue:40,slots:2;path=a:2,b:_0;path=a:1,b:_1;'\
                         'path=a:5,b:_1;label=S',
             },
           'WA1' =>
             {
-              'count' => 6,
+              'count' => 'unlimited',
               'color' => 'yellow',
               'code' => 'town=revenue:20;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
                         'path=a:4,b:_0;path=a:5,b:_0;label=L',
             },
           'WA3' =>
             {
-              'count' => 6,
+              'count' => 'unlimited',
               'color' => 'green',
               'code' => 'town=revenue:20;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
                         'path=a:4,b:_0;path=a:5,b:_0;label=L',
             },
           'WA5' =>
             {
-              'count' => 6,
+              'count' => 'unlimited',
               'color' => 'brown',
               'code' => 'town=revenue:20;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
                         'path=a:4,b:_0;path=a:5,b:_0;label=L',
             },
           'WA6' =>
             {
-              'count' => 6,
+              'count' => 'unlimited',
               'color' => 'gray',
               'code' => 'town=revenue:20;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
                         'path=a:4,b:_0;path=a:5,b:_0;label=L',
             },
           'WA7' =>
             {
-              'count' => 4,
+              'count' => 'unlimited',
               'color' => 'yellow',
               'code' => 'town=revenue:20;path=a:2,b:_0;path=a:3,b:_0;path=a:4,b:_0;label=A',
             },
           'WA9' =>
             {
-              'count' => 4,
+              'count' => 'unlimited',
               'color' => 'green',
               'code' => 'town=revenue:20;path=a:2,b:_0;path=a:3,b:_0;path=a:4,b:_0;label=A',
             },
           'WA10' =>
             {
-              'count' => 4,
+              'count' => 'unlimited',
               'color' => 'brown',
               'code' => 'town=revenue:20;path=a:2,b:_0;path=a:3,b:_0;path=a:4,b:_0;label=A',
             },
           'WA11' =>
             {
-              'count' => 4,
+              'count' => 'unlimited',
               'color' => 'gray',
               'code' => 'town=revenue:20;path=a:2,b:_0;path=a:3,b:_0;path=a:4,b:_0;label=A',
             },
           'WA13' =>
             {
-              'count' => 2,
+              'count' => 'unlimited',
               'color' => 'green',
               'code' => 'city=revenue:30,slots:2;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
                         'path=a:4,b:_0;label=OO',
             },
           'WA14' =>
             {
-              'count' => 2,
+              'count' => 'unlimited',
               'color' => 'brown',
               'code' => 'city=revenue:50,slots:2;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
                         'path=a:4,b:_0;label=OO',
             },
           'WA15' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'gray',
               'code' => 'city=revenue:60,slots:2;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
                         'path=a:4,b:_0;label=OO',
             },
           'WA16' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'gray',
               'code' => 'town=revenue:20;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
                         'path=a:4,b:_0;path=a:5,b:_0;label=L',
             },
           'WA17' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'gray',
               'code' => 'town=revenue:20;path=a:2,b:_0;path=a:3,b:_0;path=a:4,b:_0;label=A',
             },
           'WA18' =>
             {
-              'count' => 2,
+              'count' => 'unlimited',
               'color' => 'yellow',
               'code' => 'city=revenue:20,slots:2;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;label=P',
             },
           'WA19' =>
             {
-              'count' => 2,
+              'count' => 'unlimited',
               'color' => 'green',
               'code' => 'city=revenue:30,slots:2;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;label=P',
             },
           'WA20' =>
             {
-              'count' => 2,
+              'count' => 'unlimited',
               'color' => 'brown',
               'code' => 'city=revenue:50,slots:2;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;label=P',
             },
           'WA21' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'gray',
               'code' => 'city=revenue:60,slots:2;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;label=P',
             },
           'WA22' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'yellow',
               'code' => 'city=revenue:30,slots:2;path=a:0,b:_0;path=a:2,b:_0;path=a:4,b:_0;label=T',
             },
           'WA23' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'green',
               'code' => 'city=revenue:40,slots:3;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:4,b:_0;'\
                         'label=T',
             },
           'WA24' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'brown',
               'code' => 'city=revenue:60,slots:3;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:4,b:_0;'\
                         'label=T',
             },
           'WA25' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'gray',
               'code' => 'city=revenue:80,slots:3;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:4,b:_0;'\
                         'label=T',
             },
           'WA28' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'green',
               'code' => 'city=revenue:60,slots:4;path=a:0,b:_0;path=a:1,b:_0;path=a:3,b:_0;path=a:4,b:_0;label=S',
             },
           'WA29' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'green',
               'code' => 'city=revenue:60,slots:4;path=a:1,b:_0;path=a:3,b:_0;path=a:4,b:_0;path=a:5,b:_0;label=S',
             },
           'WA30' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'brown',
               'code' => 'city=revenue:80,slots:4;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
                         'path=a:4,b:_0;label=S',
             },
           'WA31' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'gray',
               'code' => 'city=revenue:100,slots:4;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;'\
                         'path=a:3,b:_0;path=a:4,b:_0;label=S',
             },
           'WA32' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'yellow',
               'code' => 'city=revenue:20,slots:2;path=a:0,b:_0;path=a:1,b:_0;path=a:3,b:_0;label=Y',
             },
           'WA33' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'yellow',
               'code' => 'city=revenue:20,slots:2;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;label=Y',
             },
           'WA34' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'yellow',
               'code' => 'city=revenue:20,slots:2;path=a:0,b:_0;path=a:2,b:_0;path=a:3,b:_0;label=Y',
             },
           'WA35' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'yellow',
               'code' => 'city=revenue:20,slots:2;path=a:0,b:_0;path=a:2,b:_0;path=a:4,b:_0;label=Y',
             },
           'WA36' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'green',
               'code' => 'city=revenue:30,slots:3;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
                         'label=Y',
             },
           'WA37' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'green',
               'code' => 'city=revenue:30,slots:3;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:4,b:_0;'\
                         'label=Y',
             },
           'WA38' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'green',
               'code' => 'city=revenue:30,slots:3;path=a:0,b:_0;path=a:1,b:_0;path=a:3,b:_0;path=a:4,b:_0;'\
                         'label=Y',
             },
           'WA39' =>
             {
-              'count' => 2,
+              'count' => 'unlimited',
               'color' => 'brown',
               'code' => 'city=revenue:50,slots:3;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
                         'path=a:4,b:_0;label=Y',
             },
           'WA40' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'gray',
               'code' => 'city=revenue:60,slots:3;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
                         'path=a:4,b:_0;label=Y',
             },
           'WA41' =>
             {
-              'count' => 4,
+              'count' => 'unlimited',
               'color' => 'yellow',
               'code' => 'city=revenue:10;path=a:0,b:_0;path=a:1,b:_0',
             },
           'WA42' =>
             {
-              'count' => 6,
+              'count' => 'unlimited',
               'color' => 'yellow',
               'code' => 'city=revenue:10;path=a:0,b:_0;path=a:2,b:_0',
             },
           'WA43' =>
             {
-              'count' => 6,
+              'count' => 'unlimited',
               'color' => 'yellow',
               'code' => 'city=revenue:10;path=a:0,b:_0;path=a:3,b:_0',
             },
           'WA44' =>
             {
-              'count' => 6,
+              'count' => 'unlimited',
               'color' => 'green',
               'code' => 'city=revenue:20,slots:2;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0',
             },
           'WA45' =>
             {
-              'count' => 6,
+              'count' => 'unlimited',
               'color' => 'green',
               'code' => 'city=revenue:20,slots:2;path=a:0,b:_0;path=a:1,b:_0;path=a:3,b:_0;path=a:4,b:_0',
             },
           'WA46' =>
             {
-              'count' => 6,
+              'count' => 'unlimited',
               'color' => 'green',
               'code' => 'city=revenue:20,slots:2;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:4,b:_0',
             },
           'WA47' =>
             {
-              'count' => 2,
+              'count' => 'unlimited',
               'color' => 'gray',
               'code' => 'city=revenue:50,slots:2;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
                         'path=a:4,b:_0;path=a:5,b:_0',
             },
           'WA48' =>
             {
-              'count' => 1,
+              'count' => 'unlimited',
               'color' => 'gray',
               'code' => 'city=revenue:50,slots:2;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
                         'path=a:4,b:_0',
             },
-          '7' => 4,
-          '8' => 6,
-          '9' => 6,
-          '80' => 3,
-          '81' => 3,
-          '82' => 3,
-          '83' => 3,
-          '63' => 4,
-          '448' => 4,
-          '611' => 4,
-          '544' => 3,
-          '545' => 3,
-          '546' => 3,
+          '7' => 'unlimited',
+          '8' => 'unlimited',
+          '9' => 'unlimited',
+          '80' => 'unlimited',
+          '81' => 'unlimited',
+          '82' => 'unlimited',
+          '83' => 'unlimited',
+          '63' => 'unlimited',
+          '448' => 'unlimited',
+          '611' => 'unlimited',
+          '544' => 'unlimited',
+          '545' => 'unlimited',
+          '546' => 'unlimited',
         }.freeze
       end
     end
