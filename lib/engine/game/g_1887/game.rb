@@ -1367,6 +1367,12 @@ module Engine
           @log << "#{industry.name} is not in this game" unless auctioned
         end
 
+        def minor_float_share_price(bid)
+          return @stock_market.par_prices.find { |pp| pp.price == self.class::MINOR_START_PAR_PRICE } if phase.name.to_i < 3
+
+          super
+        end
+
         def starting_companies
           self.class::STARTING_COMPANIES
         end
