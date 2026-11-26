@@ -49,8 +49,10 @@ module Engine
           'M19' => 'Okanagan (22A)',
         }.freeze
 
-        LUMBER_HOME = 'town=revenue:20;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
-                      'path=a:4,b:_0;path=a:5,b:_0;label=L'
+        # Spokes (arrows) are terminal: a train entering on one must stop.
+        LUMBER_HOME = 'town=revenue:20;path=a:0,b:_0,terminal:1;path=a:1,b:_0,terminal:1;'\
+                      'path=a:2,b:_0,terminal:1;path=a:3,b:_0,terminal:1;path=a:4,b:_0,terminal:1;'\
+                      'path=a:5,b:_0,terminal:1;label=L'
         # The second ferry token spot opens in green (see event_ferry_green_slot!)
         FERRY = 'city=revenue:yellow_20|green_30|brown_40|gray_50'
 
@@ -64,10 +66,10 @@ module Engine
             %w[J10 K7] => 'city=revenue:0;label=P',
             %w[C15 K15] => 'city=revenue:0;city=revenue:0;label=OO',
             %w[B6 C13 D4 E17 I9 K17] => LUMBER_HOME,
-            %w[C19] => 'town=revenue:20;path=a:3,b:_0;path=a:4,b:_0;path=a:5,b:_0;label=A',
-            %w[H20] => 'town=revenue:20;path=a:2,b:_0;path=a:3,b:_0;path=a:4,b:_0;label=A',
-            %w[I5] => 'town=revenue:20;path=a:0,b:_0;path=a:1,b:_0;path=a:5,b:_0;label=A',
-            %w[M19] => 'town=revenue:20;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;label=A',
+            %w[C19] => 'town=revenue:20;path=a:3,b:_0,terminal:1;path=a:4,b:_0,terminal:1;path=a:5,b:_0,terminal:1;label=A',
+            %w[H20] => 'town=revenue:20;path=a:2,b:_0,terminal:1;path=a:3,b:_0,terminal:1;path=a:4,b:_0,terminal:1;label=A',
+            %w[I5] => 'town=revenue:20;path=a:0,b:_0,terminal:1;path=a:1,b:_0,terminal:1;path=a:5,b:_0,terminal:1;label=A',
+            %w[M19] => 'town=revenue:20;path=a:1,b:_0,terminal:1;path=a:2,b:_0,terminal:1;path=a:3,b:_0,terminal:1;label=A',
             %w[I19] => 'city=revenue:0;upgrade=cost:40,terrain:mountain',
             %w[D10] => 'city=revenue:0;label=T;border=edge:0,type:water,cost:20',
             %w[D18] => 'upgrade=cost:40,terrain:mountain;border=edge:5,type:water,cost:20',
@@ -145,15 +147,16 @@ module Engine
             {
               'count' => 'unlimited',
               'color' => 'yellow',
-              'code' => 'town=revenue:20;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
-                        'path=a:4,b:_0;path=a:5,b:_0;label=L',
+              'code' => 'town=revenue:20;path=a:0,b:_0,terminal:1;path=a:1,b:_0,terminal:1;'\
+                        'path=a:2,b:_0,terminal:1;path=a:3,b:_0,terminal:1;path=a:4,b:_0,terminal:1;'\
+                        'path=a:5,b:_0,terminal:1;label=L',
             },
           'WA3' =>
             {
               'count' => 'unlimited',
               'color' => 'green',
-              'code' => 'town=revenue:20;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
-                        'path=a:4,b:_0;path=a:5,b:_0;label=L',
+              'code' => 'town=revenue:20;path=a:0,b:_0;path=a:1,b:_0,terminal:1;path=a:2,b:_0;'\
+                        'path=a:3,b:_0,terminal:1;path=a:4,b:_0;path=a:5,b:_0,terminal:1;label=L',
             },
           'WA5' =>
             {
@@ -173,7 +176,8 @@ module Engine
             {
               'count' => 'unlimited',
               'color' => 'yellow',
-              'code' => 'town=revenue:20;path=a:2,b:_0;path=a:3,b:_0;path=a:4,b:_0;label=A',
+              'code' => 'town=revenue:20;path=a:2,b:_0,terminal:1;path=a:3,b:_0,terminal:1;'\
+                        'path=a:4,b:_0,terminal:1;label=A',
             },
           'WA9' =>
             {

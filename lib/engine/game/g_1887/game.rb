@@ -323,6 +323,34 @@ module Engine
           super
         end
 
+        # On a tile with both through track and spokes, a route may leave the
+        # town by a spoke only if it starts there. The engine only stops walks
+        # arriving on a terminal path, so without this the auto-router keeps
+        # extending routes that can never be legal.
+        module SpokeTown
+          def walk(visited_paths: {}, skip_paths: nil, **opts, &block)
+            unless visited_paths.empty?
+              spokes = paths.select(&:terminal?).to_h { |p| [p, true] }
+              skip_paths = skip_paths ? skip_paths.merge(spokes) : spokes
+            end
+            super(visited_paths: visited_paths, skip_paths: skip_paths, **opts, &block)
+          end
+        end
+
+        def init_tiles
+          super.each { |tile| extend_spoke_towns(tile) }
+        end
+
+        def add_extra_tile(tile)
+          super.tap { |new_tile| extend_spoke_towns(new_tile) }
+        end
+
+        def extend_spoke_towns(tile)
+          tile.towns.each do |town|
+            town.extend(SpokeTown) if town.paths.any?(&:terminal?) && !town.paths.all?(&:terminal?)
+          end
+        end
+
         def setup_game_specific
           setup_ferries
         end
