@@ -7,6 +7,12 @@ module Engine
     module G1887
       module Step
         class Track < G1822::Step::Track
+          def setup
+            super
+            # Industries are judged against the phase at the start of the track step
+            @game.industry_track_color = @game.industry_target_color
+          end
+
           def can_lay_tile?(entity)
             return super unless @game.industry?(entity)
 

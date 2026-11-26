@@ -9,6 +9,7 @@ require_relative 'step/buy_train'
 require_relative 'step/dividend'
 require_relative 'step/first_turn_housekeeping'
 require_relative 'step/industry_auction'
+require_relative 'step/industry_upgrade'
 require_relative 'step/minor_acquisition'
 require_relative 'step/track'
 
@@ -267,6 +268,7 @@ module Engine
             G1822::Step::Token,
             G1822::Step::Route,
             G1887::Step::Dividend,
+            G1887::Step::IndustryUpgrade,
             G1887::Step::BuyTrain,
             G1887::Step::MinorAcquisition,
             G1822::Step::PendingToken,
@@ -287,6 +289,7 @@ module Engine
         end
 
         attr_accessor :upgrading_industry_home, :industry_payout_revenue
+        attr_writer :industry_track_color
 
         def routes_revenue(routes)
           return @industry_payout_revenue if @industry_payout_revenue
@@ -330,6 +333,11 @@ module Engine
           %i[brown green yellow].find { |c| @phase.tiles.include?(c) }
         end
 
+        # The phase color industries had to reach at this turn's track step
+        def industry_track_color
+          @industry_track_color || industry_target_color
+        end
+
         # Colors the home tile must go through to reach the current phase
         def industry_upgrade_colors(entity, target = industry_target_color)
           colors = self.class::INDUSTRY_TILE_COLORS
@@ -359,6 +367,22 @@ module Engine
 
           label = industry_home_tile(industry).label.to_s
           @tiles.select { |t| t.color == industry_target_color && t.label.to_s == label }.uniq(&:name)
+        end
+
+        # Lays the current phase's industry tile on the home hex (already paid for)
+        def lay_industry_home_upgrade!(entity, target = industry_target_color)
+          hex = hex_by_id(entity.coordinates)
+          old_tile = hex.tile
+          label = old_tile.label.to_s
+          tile = @tiles.find { |t| t.color == target && t.label.to_s == label }
+          rotation = (0..5).find do |r|
+            tile.rotate!(r)
+            (old_tile.exits - tile.exits).empty?
+          end
+          tile.rotate!(rotation)
+          update_tile_lists(tile, old_tile)
+          hex.lay(tile)
+          clear_graph_for_entity(entity)
         end
 
         # In phase: $20 for the industry plus the first city reached along any
