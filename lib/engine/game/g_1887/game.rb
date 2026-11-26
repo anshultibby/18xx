@@ -6,6 +6,7 @@ require_relative 'map'
 require_relative 'meta'
 require_relative 'round/industry_auction'
 require_relative 'step/buy_train'
+require_relative 'step/dividend'
 require_relative 'step/first_turn_housekeeping'
 require_relative 'step/industry_auction'
 require_relative 'step/minor_acquisition'
@@ -54,6 +55,7 @@ module Engine
         INDUSTRY_PAR_PRICE = 30
         INDUSTRY_FLOAT_CASH = 60
         INDUSTRY_HOMES = INDUSTRIES.map(&:last).freeze
+        INDUSTRY_BASE_REVENUE = 20
         INDUSTRY_UPGRADE_COST = { yellow: 50, green: 100, brown: 150 }.freeze
         INDUSTRY_TILE_COLORS = %i[white yellow green brown].freeze
         PHASE_2_TRAIN = '2D'
@@ -264,7 +266,7 @@ module Engine
             G1822::Step::DestinationToken,
             G1822::Step::Token,
             G1822::Step::Route,
-            G1822::Step::Dividend,
+            G1887::Step::Dividend,
             G1887::Step::BuyTrain,
             G1887::Step::MinorAcquisition,
             G1822::Step::PendingToken,
@@ -278,7 +280,13 @@ module Engine
           super
         end
 
-        attr_accessor :upgrading_industry_home
+        attr_accessor :upgrading_industry_home, :industry_payout_revenue
+
+        def routes_revenue(routes)
+          return @industry_payout_revenue if @industry_payout_revenue
+
+          super
+        end
 
         # Industries have no tokens; their track connects from their home tile.
         def graph_for_entity(entity)
@@ -345,6 +353,46 @@ module Engine
 
           label = industry_home_tile(industry).label.to_s
           @tiles.select { |t| t.color == industry_target_color && t.label.to_s == label }.uniq(&:name)
+        end
+
+        # In phase: $20 for the industry plus the first city reached along any
+        # track leaving the industry, with no other stop in between.
+        def industry_revenue(entity)
+          return 0 unless industry_in_phase?(entity)
+
+          home = hex_by_id(entity.coordinates)
+          town = home.tile.towns.first
+          city_value = town ? first_cities_from(home, town).map { |c| phase_revenue(c) }.max.to_i : 0
+          self.class::INDUSTRY_BASE_REVENUE + city_value
+        end
+
+        def phase_revenue(node)
+          @phase.tiles.reverse_each { |color| return node.revenue[color] if node.revenue[color] }
+          0
+        end
+
+        def first_cities_from(hex, node)
+          cities = []
+          visited = {}
+          queue = node.paths.flat_map { |p| p.exits.map { |e| [hex, e] } }
+          until queue.empty?
+            from_hex, edge = queue.shift
+            next if visited[[from_hex, edge]]
+
+            visited[[from_hex, edge]] = true
+            neighbor = from_hex.neighbors[edge]
+            next unless neighbor
+
+            entry = from_hex.invert(edge)
+            neighbor.tile.paths.select { |p| p.exits.include?(entry) }.each do |path|
+              if (stop = path.nodes.first)
+                cities << stop if stop.city? && neighbor.tile.color != :blue
+              else
+                (path.exits - [entry]).each { |e| queue << [neighbor, e] }
+              end
+            end
+          end
+          cities
         end
 
         # The industry whose home tile `hex` is, if `entity` may work on it
