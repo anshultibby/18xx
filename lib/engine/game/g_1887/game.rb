@@ -282,6 +282,8 @@ module Engine
         OLYMPIA_HEX = 'C5'
         COMPANY_CAPITAL_INFUSION = 'P10'
         CAPITAL_INFUSION_STEP = 50
+        COMPANY_ECOTOURISM = 'P15'
+        ECOTOURISM_BONUS = 20
         COMPANY_MTONR = nil
         COMPANY_LCDR = nil
         COMPANY_EGR = nil
@@ -947,8 +949,24 @@ module Engine
         end
 
         # Ferries are free stops: they don't count towards a train's length.
+        # With Ecotourism, so are parks for one of the major's trains.
         def check_distance(route, visits)
-          super(route, visits.reject { |v| ferry?(v) })
+          eco = ecotourism_route?(route)
+          super(route, visits.reject { |v| ferry?(v) || (eco && park?(v)) })
+        end
+
+        def park?(node)
+          self.class::NATIONAL_PARK_HEXES.include?(node.hex.id) ||
+            self.class::STATE_PARK_TILES.value?(node.hex.tile.name)
+        end
+
+        # The first of the major's routes that visits a park
+        def ecotourism_route?(route)
+          corporation = route.corporation
+          return false unless corporation.companies.any? { |c| c.id == self.class::COMPANY_ECOTOURISM }
+
+          routes = route.routes.empty? ? [route] : route.routes
+          routes.find { |r| r.visited_stops.any? { |s| park?(s) } } == route
         end
 
         # Only a major with a token on a ferry may run across it, and a route
@@ -1035,7 +1053,18 @@ module Engine
           if d_train?(route.train)
             revenue += stops.select { |s| industry_stop?(s) }.sum { |s| s.route_revenue(route.phase, route.train) }
           end
-          revenue + grand_coulee_bonus(route, stops) + penitentiary_bonus(stops)
+          revenue + grand_coulee_bonus(route, stops) + penitentiary_bonus(stops) + ecotourism_bonus(route, stops)
+        end
+
+        # The Ecotourism major's marker adds $20 to its national park
+        def ecotourism_bonus(route, stops)
+          corporation = route.corporation
+          return 0 unless corporation.companies.any? { |c| c.id == self.class::COMPANY_ECOTOURISM }
+
+          parks = stops.select do |s|
+            self.class::NATIONAL_PARK_HEXES.include?(s.hex.id) && s.city? && s.tokened_by?(corporation)
+          end
+          parks.empty? ? 0 : self.class::ECOTOURISM_BONUS
         end
 
         def penitentiary_bonus(stops)
