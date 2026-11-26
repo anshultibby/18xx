@@ -172,6 +172,7 @@ module Engine
               tokens: [0, 100, 100, 100, 100, 100, 100],
               type: 'major',
               float_percent: 20,
+              max_ownership_percent: 100,
               always_market_price: true,
               coordinates: hex,
               city: city,
