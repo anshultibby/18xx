@@ -72,12 +72,14 @@ module Engine
             raise GameError, "#{entity.name} cannot afford #{@game.format_currency(cost)}" if cost > entity.cash
 
             old_tile = hex.tile
+            first_lay = old_tile.color == :white
             @game.upgrading_industry_home = true
             begin
               lay_tile(action, extra_cost: cost)
             ensure
               @game.upgrading_industry_home = false
             end
+            @game.industry_tile_bonus(entity, action.tile, yellow: first_lay)
 
             # An industry's home upgrade is its tile lay, however many colors it
             # jumps.
@@ -87,6 +89,11 @@ module Engine
             @round.laid_hexes << hex
             pass! unless can_lay_tile?(entity)
             @game.after_lay_tile(hex, old_tile, action.tile)
+          end
+
+          def lay_tile_action(action, entity: nil, spender: nil)
+            super
+            @game.industry_tile_bonus(action.entity, action.tile)
           end
         end
       end

@@ -63,6 +63,7 @@ module Engine
         INDUSTRY_BASE_REVENUE = 20
         INDUSTRY_UPGRADE_COST = { yellow: 50, green: 100, brown: 150 }.freeze
         INDUSTRY_TILE_COLORS = %i[white yellow green brown].freeze
+        LUMBER_YELLOW_TILE_BONUS = 10
         PHASE_2_TRAIN = '2D'
 
         LOAN_VALUE = 100
@@ -439,6 +440,19 @@ module Engine
           @tiles.select { |t| t.color == industry_target_color && t.label.to_s == label }.uniq(&:name)
         end
 
+        def industry_tile_bonus(entity, tile, yellow: tile.color == :yellow)
+          return if !yellow || !entity.corporation?
+
+          mills = mills_owned(entity)
+          return if mills.zero?
+
+          president = entity.owner
+          bonus = self.class::LUMBER_YELLOW_TILE_BONUS * mills
+          @bank.spend(bonus, president)
+          @log << "#{president.name} receives #{format_currency(bonus)} for #{entity.name} laying a yellow tile "\
+                  "(#{mills} lumber mill#{'s' if mills > 1})"
+        end
+
         # Lays the current phase's industry tile on the home hex (already paid for)
         def lay_industry_home_upgrade!(entity, target = industry_target_color)
           hex = hex_by_id(entity.coordinates)
@@ -500,6 +514,10 @@ module Engine
           return nil unless hex
 
           entity if industry?(entity) && entity.coordinates == hex.id
+        end
+
+        def mills_owned(entity)
+          lumber?(entity) ? 1 : 0
         end
 
         def industry?(entity)
