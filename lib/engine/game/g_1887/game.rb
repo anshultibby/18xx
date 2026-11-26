@@ -45,6 +45,8 @@ module Engine
         BIDDING_TOKENS = { '3': 99, '4': 99, '5': 99, '6': 99 }.freeze
         BIDDING_TOKENS_PER_ACTION = 1
 
+        MIN_BID_INCREMENT = 20
+
         BIDDING_BOX_MINOR_COUNT = 3
         BIDDING_BOX_START_MINOR = nil
 
