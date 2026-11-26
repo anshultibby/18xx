@@ -78,6 +78,7 @@ module Engine
             %w[F14] => 'city=revenue:0;border=edge:0,type:water,cost:40;border=edge:3,type:water,cost:40;'\
                        'border=edge:4,type:water,cost:40',
             %w[F16 G15] => 'city=revenue:0;border=edge:3,type:water,cost:40',
+            # Minor 12 picks Seattle or Ballard when it starts, taking an extra spot
             %w[G13] => 'city=revenue:20;city=revenue:20;path=a:2,b:_0;path=a:5,b:_1;label=S;'\
                        'border=edge:0,type:water,cost:40;border=edge:1,type:water,cost:40',
           },

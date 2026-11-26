@@ -233,6 +233,8 @@ module Engine
 
         EXCHANGE_TOKENS = MAJORS.to_h { |sym, *| [sym, 0] }.freeze
         TWO_HOME_CORPORATION = 'NP'
+        MINOR_12_ID = '12'
+        MINOR_12_HOME_HEX = 'G13'
 
         # 1822 private companies and hexes that 1887 does not have
         PRIVATE_TRAINS = %w[].freeze
@@ -606,6 +608,11 @@ module Engine
             G1822::Step::Route,
             G1887::Step::Dividend,
           ], round_num: round_num)
+        end
+
+        # Minor 12 starts in whichever Seattle & Ballard city its owner picks
+        def home_token_locations(corporation)
+          [hex_by_id(self.class::MINOR_12_HOME_HEX)] if corporation.id == self.class::MINOR_12_ID
         end
 
         def must_buy_train?(entity)

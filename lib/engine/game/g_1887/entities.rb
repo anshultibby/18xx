@@ -52,7 +52,7 @@ module Engine
           ['7', 'Satsop', 'D2', 0],
           ['9', 'Tacoma, Orting, and Southeastern', 'D10', 0],
           ['11', 'Issaquah Valley Trolley', 'F16', 0],
-          ['12', 'Seattle and Walla Walla', 'G13', 0],
+          ['12', 'Seattle-Everett Interurban Railway', nil, nil],
           ['13', 'Discovery and Quilcene', 'H8', 0],
           ['14', 'Everett and Cherry Valley', 'H16', 0],
           ['18', 'Seattle and Montana', 'I15', 0],
@@ -100,7 +100,8 @@ module Engine
               sym: "M#{id}",
               value: 100,
               revenue: 0,
-              desc: "A 50% director’s certificate in the associated minor company. Starting location is #{hex}.",
+              desc: 'A 50% director’s certificate in the associated minor company. Starting location is '\
+                    "#{hex || 'Seattle or Ballard (G13), chosen when it starts'}.",
               abilities: [],
               color: '#ffffff',
               text_color: 'black',
