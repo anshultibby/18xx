@@ -85,6 +85,8 @@ module Engine
           ['UP', 'Union Pacific', '#1f5fbf', 'white', 'E3', 0, 'A5'],
           ['SWWR', 'Spokane and Walla Walla', '#0a8a3a', 'white', 'J22', 0, 'K21'],
         ].freeze
+        # Seven tokens including destination tokens
+        MAJOR_TOKENS = 7
 
         COMPANIES = [
           *PRIVATES.map do |sym, name, desc|
@@ -169,7 +171,7 @@ module Engine
               sym: sym,
               name: name,
               logo: "1887/#{sym}",
-              tokens: [0, 100, 100, 100, 100, 100, 100],
+              tokens: [0] + ([100] * (MAJOR_TOKENS - 2)),
               type: 'major',
               float_percent: 20,
               max_ownership_percent: 100,
