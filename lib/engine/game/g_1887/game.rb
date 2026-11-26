@@ -268,6 +268,9 @@ module Engine
           'P16' => { acquire: %i[major minor], phase: 1 },
           'P17' => { acquire: %i[major minor], phase: 1 },
         }.freeze
+        COMPANY_LOGGING_RAILCAR = 'P4'
+        LOGGING_RAILCAR_BONUS = 20
+        LOGGING_RAILCAR_MAX_PRICE = 100
         COMPANY_MTONR = nil
         COMPANY_LCDR = nil
         COMPANY_EGR = nil
@@ -510,6 +513,25 @@ module Engine
             in_pool.times { @stock_market.move_left(corporation) }
             log_share_price(corporation, old_price)
           end
+        end
+
+        # Once a company holds the Logging Railcar, other companies may buy it
+        # from that company for $0-$100 during train buying.
+        def company_bought(company, entity)
+          super
+          return if company.id != self.class::COMPANY_LOGGING_RAILCAR
+
+          company.min_price = 0
+          company.max_price = self.class::LOGGING_RAILCAR_MAX_PRICE
+        end
+
+        # The company purchase panel asks with no entity: offer the Logging
+        # Railcar to the company buying trains.
+        def purchasable_companies(entity = nil)
+          return super if entity
+
+          step = @round.active_step
+          step.is_a?(G1887::Step::BuyTrain) ? [step.logging_railcar(step.current_entity)].compact : []
         end
 
         def remove_unbid_private(company)
@@ -776,10 +798,11 @@ module Engine
         def industry_revenue(entity)
           return 0 unless industry_in_phase?(entity)
 
+          bonus = industries_of(entity.owner).empty? ? logging_railcar_bonus(entity) : 0
           home = hex_by_id(entity.coordinates)
           town = home.tile.towns.first
           city_value = town ? first_cities_from(home, town).map { |c| phase_revenue(c) }.max.to_i : 0
-          self.class::INDUSTRY_BASE_REVENUE + city_value
+          self.class::INDUSTRY_BASE_REVENUE + city_value + bonus
         end
 
         def phase_revenue(node)
@@ -963,8 +986,15 @@ module Engine
         end
 
         # Revenue a major earns from its in-phase industries
+        def logging_railcar_bonus(entity)
+          return 0 unless entity.companies.any? { |c| c.id == self.class::COMPANY_LOGGING_RAILCAR }
+
+          mills = industry?(entity) ? [entity] : industries_of(entity)
+          mills.any? { |i| lumber?(i) && industry_in_phase?(i) } ? self.class::LOGGING_RAILCAR_BONUS : 0
+        end
+
         def major_industry_revenue(major)
-          industries_of(major).sum do |industry|
+          logging_railcar_bonus(major) + industries_of(major).sum do |industry|
             next 0 unless industry_in_phase?(industry)
             next winery_revenue(major, industry) if winery?(industry)
 
