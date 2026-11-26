@@ -13,13 +13,13 @@ require_relative 'step/buy_sell_par_shares'
 require_relative 'step/buy_train'
 require_relative 'step/dividend'
 require_relative 'step/final_loan_payoff'
-require_relative 'step/first_turn_housekeeping'
 require_relative 'step/industry_auction'
 require_relative 'step/industry_upgrade'
 require_relative 'step/loan_interest'
 require_relative 'step/minor_acquisition'
 require_relative 'step/payoff_loan'
 require_relative 'step/pool_redemption'
+require_relative 'step/rocket_train'
 require_relative 'step/take_loan'
 require_relative 'step/track'
 
@@ -500,7 +500,7 @@ module Engine
             G1887::Step::TakeLoan,
             G1822::Step::DiscardTrain,
             G1822::Step::PendingToken,
-            G1887::Step::FirstTurnHousekeeping,
+
             G1887::Step::AcquireCompany,
             G1822::Step::SpecialChoose,
             G1822::Step::SpecialTrack,
@@ -508,6 +508,7 @@ module Engine
             G1887::Step::Track,
             G1822::Step::DestinationToken,
             G1822::Step::Token,
+            G1887::Step::RocketTrain,
             G1822::Step::Route,
             G1887::Step::Dividend,
             G1887::Step::IndustryUpgrade,
