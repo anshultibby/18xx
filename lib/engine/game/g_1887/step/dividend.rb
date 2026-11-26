@@ -17,6 +17,27 @@ module Engine
             super
           end
 
+          # A major's in-phase industries add to its train revenue and are
+          # paid out, half-paid or withheld with it.
+          def dividend_options(entity)
+            with_industry_revenue(entity) { super }
+          end
+
+          def process_dividend(action)
+            with_industry_revenue(action.entity) { super }
+          end
+
+          def with_industry_revenue(entity)
+            return yield if @game.industry?(entity)
+
+            @game.extra_major_revenue = @game.major_industry_revenue(entity)
+            begin
+              yield
+            ensure
+              @game.extra_major_revenue = nil
+            end
+          end
+
           def skip!
             entity = current_entity
             return super unless @game.industry?(entity)

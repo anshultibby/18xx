@@ -606,13 +606,13 @@ module Engine
           super
         end
 
-        attr_accessor :upgrading_industry_home, :industry_payout_revenue
+        attr_accessor :upgrading_industry_home, :industry_payout_revenue, :extra_major_revenue
         attr_writer :industry_track_color
 
         def routes_revenue(routes)
           return @industry_payout_revenue if @industry_payout_revenue
 
-          super
+          super + @extra_major_revenue.to_i
         end
 
         # Industries have no tokens; their track connects from their home tile.
@@ -839,6 +839,15 @@ module Engine
           major.loans.concat(industry.loans)
           industry.loans.clear
           "the #{industry.name} industry marker#{" and #{transferred} loan#{'s' if transferred > 1}" if transferred.positive?}"
+        end
+
+        # Revenue a major earns from its in-phase industries
+        def major_industry_revenue(major)
+          industries_of(major).sum do |industry|
+            next 0 unless industry_in_phase?(industry)
+
+            industry_revenue(industry)
+          end
         end
 
         def mills_owned(entity)
