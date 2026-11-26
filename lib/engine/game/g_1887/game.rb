@@ -86,7 +86,7 @@ module Engine
           %w[30 35 40 45 50p 60x 70x 80x 90x 100x 115 130 150 175 200 230 260 300 350 400 450 500],
         ].freeze
 
-        SELL_MOVEMENT = :left_per_10_if_pres_else_left_one
+        SELL_MOVEMENT = :none
 
         PHASES = [
           {
@@ -338,6 +338,19 @@ module Engine
           par_box_usage[price] += 1
           @log << "#{corporation.name} takes a #{format_currency(price)} par box "\
                   "(#{self.class::PAR_BOXES_PER_PRICE - par_box_usage[price]} left)"
+        end
+
+        # A sale by players drops the price one space per share only if the
+        # seller is still president afterwards; issuing drops it per share.
+        def sell_shares_and_change_price(bundle, allow_president_change: true, swap: nil, movement: nil)
+          corporation = bundle.corporation
+          seller = bundle.owner
+          old_price = corporation.share_price
+          super(bundle, allow_president_change: allow_president_change, swap: swap, movement: :none)
+          return if seller.player? && !corporation.president?(seller)
+
+          bundle.num_shares.times { @stock_market.move_left(corporation) }
+          log_share_price(corporation, old_price)
         end
 
         def remove_unbid_private(company)
