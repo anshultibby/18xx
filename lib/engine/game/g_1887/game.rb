@@ -210,9 +210,9 @@ module Engine
             price: 600,
             variants: [{ name: 'E', distance: 99, multiplier: 2, price: 1000 }],
           },
-          { name: '2P', distance: 2, num: 1, price: 0 },
-          { name: 'LP', distance: L_DISTANCE, num: 1, price: 0 },
-          { name: 'P+', distance: L_DISTANCE, num: 1, price: 0 },
+          # Private trains: P1 (a permanent 4D) and P2 (a special permanent 2D)
+          { name: '4DP', distance: 4, num: 1, price: 0 },
+          { name: '2DP', distance: 2, num: 1, price: 0, extra: true },
         ].freeze
 
         UPGRADE_COST_L_TO_2 = 80
@@ -238,7 +238,10 @@ module Engine
         MINOR_12_HOME_HEX = 'G13'
 
         # 1822 private companies and hexes that 1887 does not have
-        PRIVATE_TRAINS = %w[].freeze
+        PRIVATE_TRAINS = %w[P1 P2].freeze
+        EXTRA_TRAIN_PERMANENTS = %w[2DP].freeze
+        EXTRA_TRAIN_PULLMAN = nil
+        LOCAL_TRAINS = %w[L].freeze
         PRIVATE_MAIL_CONTRACTS = %w[].freeze
         # Privates pay their owner $10 only while held by a player
         PRIVATE_REMOVE_REVENUE = PRIVATES.map(&:first).freeze
@@ -1094,7 +1097,10 @@ module Engine
             c.min_price = c.id[0] == self.class::COMPANY_PRIVATE_PREFIX ? self.class::PRIVATE_MIN_BID : c.value
             c.max_price = 10_000
           end
-          @company_trains = {}
+          @company_trains = {
+            'P1' => find_and_remove_train_by_id('4DP-0', buyable: false),
+            'P2' => find_and_remove_train_by_id('2DP-0', buyable: false),
+          }
         end
       end
     end
