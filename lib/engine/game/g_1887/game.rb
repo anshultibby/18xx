@@ -241,6 +241,14 @@ module Engine
 
         def num_certs_modification(_entity) = 0
 
+        # A major may upgrade one tile or lay two yellow tiles, in every phase
+        def tile_lays(entity)
+          operator = entity.company? ? entity.owner : entity
+          return self.class::MAJOR_TILE_LAYS if operator&.corporation? && operator.type == :major
+
+          super
+        end
+
         def set_private_revenues; end
 
         def init_round
