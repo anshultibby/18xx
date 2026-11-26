@@ -6,8 +6,10 @@ module Engine
   module Game
     module G1887
       module Step
-        # Majors merge in railroad and industry minors as in 1822, except that
-        # an industry gives the major its industry marker (and its loans).
+        # Majors merge in railroad and industry minors as in 1822, except:
+        # - a railroad minor's token is kept, using one of the major's own
+        #   tokens, if the major has one available (otherwise it is removed);
+        # - an industry gives the major its industry marker (and its loans).
         class MinorAcquisition < G1822::Step::MinorAcquisition
           def potentially_mergeable(entity)
             full = @game.industries_of(entity).size >= @game.class::MAX_MAJOR_INDUSTRIES
@@ -24,7 +26,11 @@ module Engine
           def token_choices(entity)
             return { 'industry' => "Take #{@selected_minor.name}'s industry marker" } if @game.industry?(@selected_minor)
 
-            super
+            if @game.available_major_tokens(entity).positive?
+              { 'replace' => "Keep the minor's token (uses one of #{entity.id}'s tokens)" }
+            else
+              { 'remove' => "Remove the minor's token (#{entity.id} has no tokens left)" }
+            end
           end
 
           def extra_transfers(minor, entity)

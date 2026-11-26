@@ -839,6 +839,22 @@ module Engine
           major_industries[entity.id]
         end
 
+        def available_major_tokens(entity)
+          entity.tokens.count { |t| !t.used && t.type == :normal }
+        end
+
+        # 1822 exchange tokens become "use one of the major's own tokens"
+        def remove_exchange_token(entity)
+          token = entity.tokens.reverse.find { |t| !t.used && t.type == :normal }
+          entity.tokens.delete(token) if token
+        end
+
+        def move_exchange_token(_entity); end
+
+        def exchange_tokens(entity)
+          available_major_tokens(entity)
+        end
+
         def acquire_industry(major, industry)
           major_industries[major.id] << industry
           transferred = industry.loans.size
