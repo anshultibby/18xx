@@ -286,6 +286,8 @@ module Engine
         CAPITAL_INFUSION_STEP = 50
         COMPANY_ECOTOURISM = 'P15'
         ECOTOURISM_BONUS = 20
+        COMPANY_LATE_INDUSTRY = 'P16'
+        LATE_INDUSTRY_CASH_STEP = 20
         COMPANY_MTONR = nil
         COMPANY_LCDR = nil
         COMPANY_EGR = nil
@@ -577,6 +579,8 @@ module Engine
             max = owner.owner.cash
             step = self.class::CAPITAL_INFUSION_STEP
             (1..(max / step)).to_h { |n| [(n * step).to_s, "Move #{format_currency(n * step)} to #{owner.name}"] }
+          when self.class::COMPANY_LATE_INDUSTRY
+            late_industry_choices(owner, time)
           else
             {}
           end
@@ -595,8 +599,62 @@ module Engine
             amount = choice.to_i
             owner.owner.spend(amount, owner)
             @log << "#{owner.owner.name} moves #{format_currency(amount)} into #{owner.name} (#{company.name})"
+          when self.class::COMPANY_LATE_INDUSTRY
+            if owner.player?
+              id, amount = choice.split(':')
+              late_industry_par!(owner, unopened_industries.find { |i| i.id == id }, amount.to_i)
+            else
+              industry = unopened_industries.find { |i| i.id == choice }
+              unopened_industries.delete(industry)
+              major_industries[owner.id] << industry
+              @log << "#{owner.name} acquires the unopened #{industry.name} industry (#{company.name})"
+            end
           end
           company.close!
+        end
+
+        # Industries that never started and whose hex has no town tile
+        def late_industries
+          unopened_industries.select { |i| hex_by_id(i.coordinates).tile.preprinted }
+        end
+
+        # A major may take an unopened industry in its track step; a player may
+        # start one in the stock round, funding it from their own cash.
+        def late_industry_choices(owner, time)
+          kind = ->(i) { lumber?(i) ? 'lumber mill' : 'orchard' }
+          if owner&.corporation?
+            return {} if time != :track || owner.type != :major
+            return {} if industries_of(owner).size >= self.class::MAX_MAJOR_INDUSTRIES
+
+            return late_industries.to_h { |i| [i.id, "Acquire #{i.name} (#{kind[i]})"] }
+          end
+          return {} if !owner&.player? || time != :stock_round
+
+          step = self.class::LATE_INDUSTRY_CASH_STEP
+          amounts = (self.class::INDUSTRY_FLOAT_CASH..owner.cash).step(step).to_a
+          late_industries.each_with_object({}) do |industry, choices|
+            amounts.each do |amount|
+              choices["#{industry.id}:#{amount}"] = "Start #{industry.name} (#{kind[industry]}) with "\
+                                                    "#{format_currency(amount)}"
+            end
+          end
+        end
+
+        # The player buys the industry's certificate at $30 and puts `amount`
+        # in all into its treasury.
+        def late_industry_par!(player, industry, amount)
+          raise GameError, "#{player.name} cannot afford #{format_currency(amount)}" if amount > player.cash
+
+          unopened_industries.delete(industry)
+          @corporations << industry
+          # Industries left out at setup were never in the id lookup cache
+          @_corporations[industry.id] = industry
+          share_price = @stock_market.market.first.find { |sp| sp&.price == self.class::INDUSTRY_PAR_PRICE }
+          par_corporation(industry, share_price)
+          @share_pool.buy_shares(player, industry.shares.first.to_bundle, allow_president_change: true)
+          paid = industry.cash
+          player.spend(amount - paid, industry) if amount > paid
+          @log << "#{player.name} starts #{industry.name} with #{format_currency(amount)} (Late Industry)"
         end
 
         # A player (or company) owning State Park may turn one of its own
