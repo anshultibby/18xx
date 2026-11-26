@@ -11,6 +11,7 @@ require_relative 'round/stock'
 require_relative 'step/acquire_company'
 require_relative 'step/buy_sell_par_shares'
 require_relative 'step/buy_train'
+require_relative 'step/destination_token'
 require_relative 'step/dividend'
 require_relative 'step/final_loan_payoff'
 require_relative 'step/industry_auction'
@@ -512,7 +513,7 @@ module Engine
             G1822::Step::SpecialTrack,
             G1822::Step::SpecialToken,
             G1887::Step::Track,
-            G1822::Step::DestinationToken,
+            G1887::Step::DestinationToken,
             G1822::Step::Token,
             G1887::Step::RocketTrain,
             G1822::Step::Route,
@@ -826,8 +827,56 @@ module Engine
           train.name.include?('D')
         end
 
+        def destination_hexes(corporation)
+          [corporation.destination_coordinates, self.class::SECOND_DESTINATIONS[corporation.id]].compact
+        end
+
+        def setup_destinations
+          super
+          self.class::SECOND_DESTINATIONS.each do |id, hex_id|
+            corporation = corporation_by_id(id)
+            hex = hex_by_id(hex_id)
+            corporation.add_ability(Ability::Base.new(type: 'base',
+                                                      description: "Destination: #{hex.location_name} (#{hex.name})"))
+            corporation.tokens << Engine::Token.new(corporation, logo: "#{corporation.destination_icon}.svg",
+                                                                 simple_logo: "#{corporation.destination_icon}.svg",
+                                                                 type: :destination)
+            hex.tile.icons << Part::Icon.new(corporation.destination_icon.to_s, "#{id}_destination", owner: corporation)
+          end
+        end
+
+        # Each destination token doubles its city on one route a turn (1822
+        # allows only one bonus a turn; CPS has two destinations).
+        def destination_bonus(_routes)
+          nil
+        end
+
+        def destination_bonuses(routes)
+          entity = routes.first&.train&.owner
+          return {} if !entity&.corporation? || entity.type != :major
+
+          home = entity.tokens.first
+          bonuses = Hash.new(0)
+          entity.tokens.select { |t| t.used && t.type == :destination }.each do |token|
+            values = routes.map do |route|
+              cities = route.visited_stops.select(&:city?)
+              next if cities.none? { |c| c.tokens.include?(home) } || cities.none? { |c| c.tokens.include?(token) }
+
+              [route, token.city.route_revenue(route.phase, route.train)]
+            end
+            best = values.compact.max_by(&:last)
+            bonuses[best.first] += best.last if best
+          end
+          bonuses
+        end
+
+        def revenue_str(route)
+          bonus = destination_bonuses(route.routes)[route]
+          bonus.positive? ? "#{super} (#{format_currency(bonus)})" : super
+        end
+
         def revenue_for(route, stops)
-          revenue = super
+          revenue = super + destination_bonuses(route.routes)[route]
           # D trains double every industry on the route
           if d_train?(route.train)
             revenue += stops.select { |s| industry_stop?(s) }.sum { |s| s.route_revenue(route.phase, route.train) }
