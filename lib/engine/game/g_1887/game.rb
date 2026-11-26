@@ -243,7 +243,26 @@ module Engine
         # Privates pay their owner $10 only while held by a player
         PRIVATE_REMOVE_REVENUE = PRIVATES.map(&:first).freeze
         PRIVATE_PHASE_REVENUE = %w[].freeze
-        PRIVATE_COMPANIES_ACQUISITION = PRIVATES.to_h { |sym, *| [sym, { acquire: %i[major minor], phase: 1 }] }.freeze
+        # Phase from which a company may acquire each private, and which kinds
+        PRIVATE_COMPANIES_ACQUISITION = {
+          'P1' => { acquire: %i[major minor], phase: 4 },
+          'P2' => { acquire: %i[major minor], phase: 2 },
+          'P3' => { acquire: %i[major minor], phase: 6 },
+          'P4' => { acquire: %i[major minor], phase: 1 },
+          'P5' => { acquire: %i[major minor], phase: 3 },
+          'P6' => { acquire: %i[major], phase: 2 },
+          'P7' => { acquire: %i[major], phase: 2 },
+          'P8' => { acquire: %i[major minor], phase: 1 },
+          'P9' => { acquire: %i[major], phase: 2 },
+          'P10' => { acquire: %i[major minor], phase: 2 },
+          'P11' => { acquire: %i[major minor], phase: 1 },
+          'P12' => { acquire: %i[major minor], phase: 1 },
+          'P13' => { acquire: %i[major minor], phase: 1 },
+          'P14' => { acquire: %i[major minor], phase: 1 },
+          'P15' => { acquire: %i[major], phase: 2 },
+          'P16' => { acquire: %i[major minor], phase: 1 },
+          'P17' => { acquire: %i[major minor], phase: 1 },
+        }.freeze
         COMPANY_MTONR = nil
         COMPANY_LCDR = nil
         COMPANY_EGR = nil
