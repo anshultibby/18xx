@@ -788,6 +788,23 @@ module Engine
           raise GameError, 'A route cannot end on a ferry'
         end
 
+        def industry_stop?(node)
+          node&.town? && self.class::INDUSTRY_HOMES.include?(node.hex.id)
+        end
+
+        def d_train?(train)
+          train.name.include?('D')
+        end
+
+        def revenue_for(route, stops)
+          revenue = super
+          # D trains double every industry on the route
+          if d_train?(route.train)
+            revenue += stops.select { |s| industry_stop?(s) }.sum { |s| s.route_revenue(route.phase, route.train) }
+          end
+          revenue
+        end
+
         def mills_owned(entity)
           lumber?(entity) ? 1 : 0
         end
