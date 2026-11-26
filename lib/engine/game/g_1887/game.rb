@@ -271,6 +271,9 @@ module Engine
         COMPANY_LOGGING_RAILCAR = 'P4'
         LOGGING_RAILCAR_BONUS = 20
         LOGGING_RAILCAR_MAX_PRICE = 100
+        COMPANY_PENITENTIARY = 'P5'
+        PENITENTIARY_BONUS = 30
+        PENITENTIARY_HEXES = { 'C1' => 'Aberdeen', 'E21' => 'Tri-Cities' }.freeze
         COMPANY_MTONR = nil
         COMPANY_LCDR = nil
         COMPANY_EGR = nil
@@ -513,6 +516,33 @@ module Engine
             in_pool.times { @stock_market.move_left(corporation) }
             log_share_price(corporation, old_price)
           end
+        end
+
+        # --- Privates with a one-off choice ---
+
+        def company_choices(company, time)
+          owner = company.owner
+          case company.id
+          when self.class::COMPANY_PENITENTIARY
+            return {} if @penitentiary_hex || time != :track || !owner&.corporation?
+
+            self.class::PENITENTIARY_HEXES.transform_values do |name|
+              "+#{format_currency(self.class::PENITENTIARY_BONUS)} at #{name}"
+            end
+          else
+            {}
+          end
+        end
+
+        def company_made_choice(company, choice, _time)
+          owner = company.owner
+          case company.id
+          when self.class::COMPANY_PENITENTIARY
+            @penitentiary_hex = choice
+            @log << "#{owner.name} uses #{company.name}: #{self.class::PENITENTIARY_HEXES[choice]} is worth "\
+                    "#{format_currency(self.class::PENITENTIARY_BONUS)} more for everyone"
+          end
+          company.close!
         end
 
         # Once a company holds the Logging Railcar, other companies may buy it
@@ -936,7 +966,13 @@ module Engine
           if d_train?(route.train)
             revenue += stops.select { |s| industry_stop?(s) }.sum { |s| s.route_revenue(route.phase, route.train) }
           end
-          revenue + grand_coulee_bonus(route, stops)
+          revenue + grand_coulee_bonus(route, stops) + penitentiary_bonus(stops)
+        end
+
+        def penitentiary_bonus(stops)
+          return 0 unless @penitentiary_hex
+
+          stops.any? { |s| s.hex.id == @penitentiary_hex } ? self.class::PENITENTIARY_BONUS : 0
         end
 
         # Grand Coulee is worth $20 for each power bolt on the train's route
