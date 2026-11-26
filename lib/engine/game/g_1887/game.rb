@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../g_1822/game'
+require_relative '../../loan'
 require_relative 'entities'
 require_relative 'map'
 require_relative 'meta'
@@ -10,7 +11,10 @@ require_relative 'step/dividend'
 require_relative 'step/first_turn_housekeeping'
 require_relative 'step/industry_auction'
 require_relative 'step/industry_upgrade'
+require_relative 'step/loan_interest'
 require_relative 'step/minor_acquisition'
+require_relative 'step/payoff_loan'
+require_relative 'step/take_loan'
 require_relative 'step/track'
 
 module Engine
@@ -60,6 +64,10 @@ module Engine
         INDUSTRY_UPGRADE_COST = { yellow: 50, green: 100, brown: 150 }.freeze
         INDUSTRY_TILE_COLORS = %i[white yellow green brown].freeze
         PHASE_2_TRAIN = '2D'
+
+        LOAN_VALUE = 100
+        LOAN_INTEREST = 20
+        TOTAL_LOANS = 30
 
         STOCKMARKET_COLORS = Base::STOCKMARKET_COLORS.merge(
           par_1: :blue,
@@ -256,6 +264,7 @@ module Engine
 
         def operating_round(round_num)
           Engine::Round::Operating.new(self, [
+            G1887::Step::TakeLoan,
             G1822::Step::DiscardTrain,
             G1822::Step::PendingToken,
             G1887::Step::FirstTurnHousekeeping,
@@ -270,10 +279,71 @@ module Engine
             G1887::Step::Dividend,
             G1887::Step::IndustryUpgrade,
             G1887::Step::BuyTrain,
+            G1887::Step::LoanInterest,
+            G1887::Step::PayoffLoan,
             G1887::Step::MinorAcquisition,
             G1822::Step::PendingToken,
             G1822::Step::IssueShares,
           ], round_num: round_num)
+        end
+
+        def init_loans
+          Array.new(self.class::TOTAL_LOANS) { |id| Loan.new(id, self.class::LOAN_VALUE) }
+        end
+
+        def loan_value(_entity = nil)
+          self.class::LOAN_VALUE
+        end
+
+        # Orchards may hold one loan in yellow phases, two in green and three
+        # from brown, regardless of whether their home tile is in phase.
+        def maximum_loans(entity)
+          return 0 unless orchard?(entity)
+
+          phase = @phase.name.to_i
+          if phase >= 5 then 3
+          elsif phase >= 3 then 2
+          else
+            1
+          end
+        end
+
+        def can_take_loan?(entity)
+          entity.corporation? && entity.loans.size < maximum_loans(entity) && !@loans.empty?
+        end
+
+        def interest_owed(entity)
+          self.class::LOAN_INTEREST * entity.loans.size
+        end
+
+        def can_pay_interest?(entity, extra_cash = 0)
+          entity.cash + extra_cash >= interest_owed(entity)
+        end
+
+        def corporation_show_loans?(corporation)
+          orchard?(corporation)
+        end
+
+        def take_loan(entity, loan)
+          raise GameError, "#{entity.name} cannot take more loans" unless can_take_loan?(entity)
+
+          loan ||= @loans.first
+          @bank.spend(loan.amount, entity)
+          entity.loans << loan
+          @loans.delete(loan)
+          @log << "#{entity.name} takes a loan of #{format_currency(loan.amount)} "\
+                  "(#{entity.loans.size} of #{maximum_loans(entity)})"
+        end
+
+        def payoff_loan(entity, loan)
+          loan ||= entity.loans.first
+          raise GameError, "#{entity.name} has no such loan" unless entity.loans.include?(loan)
+          raise GameError, "#{entity.name} cannot afford to pay off a loan" if entity.cash < loan.amount
+
+          entity.spend(loan.amount, @bank)
+          entity.loans.delete(loan)
+          @loans << loan
+          @log << "#{entity.name} pays off a loan of #{format_currency(loan.amount)}"
         end
 
         # Every pending token in 1887 is a home token, which doesn't need a
