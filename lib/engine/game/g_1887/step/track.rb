@@ -13,6 +13,12 @@ module Engine
             @game.industry_track_color = @game.industry_target_color
           end
 
+          def actions(entity)
+            return [] if @game.final_operating_rounds?
+
+            super
+          end
+
           def can_lay_tile?(entity)
             return super unless @game.industry?(entity)
 
