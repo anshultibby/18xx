@@ -42,6 +42,23 @@ module Engine
             end
           end
         end
+
+        # A major must buy the upgrades of its industries that were out of
+        # phase at its track step, after buying trains, and its share price
+        # moves left once for each of them.
+        class MajorIndustryUpgrade < IndustryUpgrade
+          def behind(entity)
+            @game.industries_of(entity).select { |i| upgrade_cost(i).positive? }
+          end
+
+          def pay!(corporation)
+            count = behind(corporation).size
+            old_price = corporation.share_price
+            count.times { @game.stock_market.move_left(corporation) }
+            @game.log_share_price(corporation, old_price)
+            super
+          end
+        end
       end
     end
   end

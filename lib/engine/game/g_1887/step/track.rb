@@ -20,6 +20,7 @@ module Engine
           end
 
           def can_lay_tile?(entity)
+            return true if @game.industries_of(entity).any? { |i| !home_tiles(entity, i).empty? }
             return super unless @game.industry?(entity)
 
             # Industries have no tokens; they lay track from their home tile
@@ -49,6 +50,16 @@ module Engine
             super
           end
 
+          # Majors may also lay track out from their industries
+          def hex_neighbors(entity, hex)
+            edges = super
+            @game.industries_of(entity).each do |industry|
+              more = @game.graph_for_entity(industry).connected_hexes(industry)[hex]
+              edges = (edges || []) | more if more
+            end
+            edges
+          end
+
           def potential_tiles(entity_or_entities, hex)
             entity = Array(entity_or_entities).first
             if (industry = @game.industry_at(entity, hex))
@@ -65,8 +76,8 @@ module Engine
             super
           end
 
-          def home_tiles(_entity, industry)
-            @game.industry_home_tiles(industry)
+          def home_tiles(entity, industry)
+            @game.industry_home_tiles(industry, entity)
           end
 
           def process_lay_tile(action)
@@ -88,11 +99,13 @@ module Engine
             @game.industry_tile_bonus(entity, action.tile, yellow: first_lay)
 
             # An industry's home upgrade is its tile lay, however many colors it
-            # jumps.
-            @round.upgraded_track = true if track_upgrade?(old_tile, action.tile, hex)
-            @round.num_upgraded_track += 1 if track_upgrade?(old_tile, action.tile, hex)
-            @round.num_laid_track += 1
-            @round.laid_hexes << hex
+            # jumps; a major's industry upgrades are in addition to its lays.
+            if @game.industry?(entity)
+              @round.upgraded_track = true if track_upgrade?(old_tile, action.tile, hex)
+              @round.num_upgraded_track += 1 if track_upgrade?(old_tile, action.tile, hex)
+              @round.num_laid_track += 1
+              @round.laid_hexes << hex
+            end
             pass! unless can_lay_tile?(entity)
             @game.after_lay_tile(hex, old_tile, action.tile)
           end

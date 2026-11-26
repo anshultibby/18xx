@@ -514,6 +514,7 @@ module Engine
             G1887::Step::Dividend,
             G1887::Step::IndustryUpgrade,
             G1887::Step::BuyTrain,
+            G1887::Step::MajorIndustryUpgrade,
             G1887::Step::LoanInterest,
             G1887::Step::PayoffLoan,
             G1887::Step::FinalLoanPayoff,
@@ -678,10 +679,11 @@ module Engine
           cost.positive? && entity.cash >= cost
         end
 
-        # The current phase's tile for the industry's home, if it is behind and
-        # the industry can afford it
-        def industry_home_tiles(industry)
-          return [] unless must_upgrade_industry_home?(industry)
+        # The current phase's tile `payer` may lay on `industry`'s home, if it
+        # is behind and affordable
+        def industry_home_tiles(industry, payer = industry)
+          cost = industry_home_upgrade_cost(industry)
+          return [] if !cost.positive? || payer.cash < cost
 
           label = industry_home_tile(industry).label.to_s
           @tiles.select { |t| t.color == industry_target_color && t.label.to_s == label }.uniq(&:name)
@@ -760,7 +762,9 @@ module Engine
         def industry_at(entity, hex)
           return nil unless hex
 
-          entity if industry?(entity) && entity.coordinates == hex.id
+          return entity if industry?(entity) && entity.coordinates == hex.id
+
+          industries_of(entity).find { |i| i.coordinates == hex.id }
         end
 
         def ferry?(node)
