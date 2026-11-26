@@ -193,7 +193,7 @@ module Engine
           ['PTS', 'Port Townsend Southern', '#f0791f', 'white', 'J10', 0, 'D10'],
           ['GNR', 'Great Northern', '#f6d70d', 'black', 'I19', 0, 'I15'],
           ['UP', 'Union Pacific', '#1f5fbf', 'white', 'E3', 0, 'A5'],
-          ['SWWR', 'Spokane and Walla Walla', '#0a8a3a', 'white', 'J22', 0, 'K21'],
+          ['SWWR', 'Seattle and Walla Walla', '#0a8a3a', 'white', 'J22', 0, 'K21'],
         ].freeze
         # CPS also has Carbonado/Wilkeson as a destination
         SECOND_DESTINATIONS = { 'CPS' => 'C15' }.freeze
