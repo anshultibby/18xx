@@ -7,10 +7,15 @@ module Engine
     module G1887
       module Step
         class Track < G1822::Step::Track
+          def round_state
+            super.merge(wineries_resorts_started: 0)
+          end
+
           def setup
             super
             # Industries are judged against the phase at the start of the track step
             @game.industry_track_color = @game.industry_target_color
+            @round.wineries_resorts_started = 0
           end
 
           def actions(entity)
@@ -85,11 +90,12 @@ module Engine
             hex = action.hex
             return super unless (industry = @game.industry_at(entity, hex))
 
-            cost = @game.industry_home_upgrade_cost(industry)
+            special = @game.winery_or_resort_tile(industry)&.name == action.tile.name
+            cost = special ? @game.winery_resort_cost(entity) : @game.industry_home_upgrade_cost(industry)
             raise GameError, "#{entity.name} cannot afford #{@game.format_currency(cost)}" if cost > entity.cash
 
             old_tile = hex.tile
-            first_lay = old_tile.color == :white
+            first_lay = old_tile.color == :white && !special
             @game.upgrading_industry_home = true
             begin
               lay_tile(action, extra_cost: cost)
@@ -97,6 +103,10 @@ module Engine
               @game.upgrading_industry_home = false
             end
             @game.industry_tile_bonus(entity, action.tile, yellow: first_lay)
+            if special
+              @round.wineries_resorts_started += 1
+              @log << "#{industry.name} becomes a #{@game.lumber?(industry) ? 'resort' : 'winery'}"
+            end
 
             # An industry's home upgrade is its tile lay, however many colors it
             # jumps; a major's industry upgrades are in addition to its lays.

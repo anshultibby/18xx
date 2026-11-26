@@ -24,7 +24,9 @@ module Engine
           end
 
           def process_dividend(action)
-            with_industry_revenue(action.entity) { super }
+            entity = action.entity
+            with_industry_revenue(entity) { super }
+            @game.pay_resort_bonus(entity)
           end
 
           def with_industry_revenue(entity)

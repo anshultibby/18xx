@@ -19,6 +19,7 @@ require_relative 'step/loan_interest'
 require_relative 'step/minor_acquisition'
 require_relative 'step/payoff_loan'
 require_relative 'step/pool_redemption'
+require_relative 'step/resort_discard'
 require_relative 'step/rocket_train'
 require_relative 'step/take_loan'
 require_relative 'step/track'
@@ -71,6 +72,10 @@ module Engine
         INDUSTRY_TILE_COLORS = %i[white yellow green brown].freeze
         LUMBER_YELLOW_TILE_BONUS = 10
         MAX_MAJOR_INDUSTRIES = 3
+        WINERY_TILE = 'WA11'
+        RESORT_TILE = 'WA6'
+        WINERY_RESORT_COST = 500
+        RESORT_PRESIDENT_BONUS = 100
         PHASE_2_TRAIN = '2D'
 
         LOAN_VALUE = 100
@@ -513,6 +518,7 @@ module Engine
             G1822::Step::Route,
             G1887::Step::Dividend,
             G1887::Step::IndustryUpgrade,
+            G1887::Step::ResortDiscard,
             G1887::Step::BuyTrain,
             G1887::Step::MajorIndustryUpgrade,
             G1887::Step::LoanInterest,
@@ -663,7 +669,7 @@ module Engine
         def industry_upgrade_colors(entity, target = industry_target_color)
           colors = self.class::INDUSTRY_TILE_COLORS
           current = colors.index(industry_home_tile(entity).color)
-          return [] unless current
+          return [] unless current # gray: resort or winery
 
           colors[(current + 1)..colors.index(target)] || []
         end
@@ -681,14 +687,26 @@ module Engine
           cost.positive? && entity.cash >= cost
         end
 
-        # The current phase's tile `payer` may lay on `industry`'s home, if it
-        # is behind and affordable
+        # Tiles `payer` may lay on `industry`'s home: the current phase's
+        # industry tile if it is behind and affordable, and (for a major) a
+        # winery or resort instead.
         def industry_home_tiles(industry, payer = industry)
+          tiles = []
+          home = industry_home_tile(industry)
           cost = industry_home_upgrade_cost(industry)
-          return [] if !cost.positive? || payer.cash < cost
+          if cost.positive? && payer.cash >= cost
+            label = home.label.to_s
+            tiles.concat(@tiles.select { |t| t.color == industry_target_color && t.label.to_s == label }.uniq(&:name))
+          end
+          if payer.corporation? && payer.type == :major && home.color != :gray &&
+             (special = winery_or_resort_tile(industry)) && payer.cash >= winery_resort_cost(payer)
+            tiles << special
+          end
+          tiles
+        end
 
-          label = industry_home_tile(industry).label.to_s
-          @tiles.select { |t| t.color == industry_target_color && t.label.to_s == label }.uniq(&:name)
+        def winery_resort_cost(_entity)
+          self.class::WINERY_RESORT_COST
         end
 
         def industry_tile_bonus(entity, tile, yellow: tile.color == :yellow)
@@ -867,9 +885,48 @@ module Engine
         def major_industry_revenue(major)
           industries_of(major).sum do |industry|
             next 0 unless industry_in_phase?(industry)
+            next winery_revenue(major, industry) if winery?(industry)
 
             industry_revenue(industry)
           end
+        end
+
+        def winery?(industry)
+          industry_home_tile(industry).name == self.class::WINERY_TILE
+        end
+
+        def resort?(industry)
+          industry_home_tile(industry).name == self.class::RESORT_TILE
+        end
+
+        def winery_or_resort_tile(industry)
+          name = lumber?(industry) ? self.class::RESORT_TILE : self.class::WINERY_TILE
+          @tiles.find { |t| t.name == name }
+        end
+
+        # A winery earns $20 plus every city tokened by its major that it can
+        # reach and that is next to water.
+        def winery_revenue(major, industry)
+          graph = graph_for_entity(industry)
+          cities = graph.connected_nodes(industry).keys.select do |node|
+            node.city? && !ferry?(node) && node.tokened_by?(major) && water_adjacent?(node.hex)
+          end
+          self.class::INDUSTRY_BASE_REVENUE + cities.sum { |c| phase_revenue(c) }
+        end
+
+        def pay_resort_bonus(major)
+          resorts = industries_of(major).count { |i| resort?(i) }
+          return if resorts.zero?
+
+          bonus = self.class::RESORT_PRESIDENT_BONUS * resorts
+          @bank.spend(bonus, major.owner)
+          @log << "#{major.owner.name} receives #{format_currency(bonus)} from #{major.name}'s "\
+                  "resort#{'s' if resorts > 1}"
+        end
+
+        def water_adjacent?(hex)
+          hex.all_neighbors.values.any? { |n| n.tile.color == :blue } ||
+            hex.tile.borders.any? { |b| b.type == :water }
         end
 
         def mills_owned(entity)
