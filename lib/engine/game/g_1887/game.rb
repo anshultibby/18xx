@@ -983,6 +983,17 @@ module Engine
           super(route, visits.reject { |v| ferry?(v) || (eco && park?(v)) })
         end
 
+        # A route without a token may still reach one if extended, but a route
+        # that is already too long never becomes legal: say so, so the
+        # auto-router stops extending it. Majors' graphs include their
+        # industries' track, which has no tokens to cut those walks short.
+        def check_route_token(route, token)
+          return super if token
+
+          check_distance(route, route.visited_stops)
+          super
+        end
+
         def park?(node)
           self.class::NATIONAL_PARK_HEXES.include?(node.hex.id) ||
             self.class::STATE_PARK_TILES.value?(node.hex.tile.name)
