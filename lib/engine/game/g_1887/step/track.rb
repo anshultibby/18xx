@@ -104,6 +104,7 @@ module Engine
             end
             @game.industry_tile_bonus(entity, action.tile, yellow: first_lay)
             if special
+              @game.used_tourism_grant(entity)
               @round.wineries_resorts_started += 1
               @log << "#{industry.name} becomes a #{@game.lumber?(industry) ? 'resort' : 'winery'}"
             end

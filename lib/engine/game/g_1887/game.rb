@@ -288,6 +288,8 @@ module Engine
         ECOTOURISM_BONUS = 20
         COMPANY_LATE_INDUSTRY = 'P16'
         LATE_INDUSTRY_CASH_STEP = 20
+        COMPANY_TOURISM_GRANT = 'P17'
+        TOURISM_GRANT_DISCOUNT = 150
         COMPANY_MTONR = nil
         COMPANY_LCDR = nil
         COMPANY_EGR = nil
@@ -960,8 +962,17 @@ module Engine
           @tiles.reject { |t| self.class::INDUSTRY_TOWN_TILES.include?(t.name) }
         end
 
-        def winery_resort_cost(_entity)
-          self.class::WINERY_RESORT_COST
+        def winery_resort_cost(entity)
+          grant = entity.companies.any? { |c| c.id == self.class::COMPANY_TOURISM_GRANT }
+          self.class::WINERY_RESORT_COST - (grant ? self.class::TOURISM_GRANT_DISCOUNT : 0)
+        end
+
+        def used_tourism_grant(entity)
+          grant = entity.companies.find { |c| c.id == self.class::COMPANY_TOURISM_GRANT }
+          return unless grant
+
+          @log << "#{entity.name} uses #{grant.name} (#{format_currency(self.class::TOURISM_GRANT_DISCOUNT)} discount)"
+          grant.close!
         end
 
         def industry_tile_bonus(entity, tile, yellow: tile.color == :yellow)
