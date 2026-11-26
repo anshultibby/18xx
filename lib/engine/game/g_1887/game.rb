@@ -56,6 +56,7 @@ module Engine
         INDUSTRY_HOMES = INDUSTRIES.map(&:last).freeze
         INDUSTRY_UPGRADE_COST = { yellow: 50, green: 100, brown: 150 }.freeze
         INDUSTRY_TILE_COLORS = %i[white yellow green brown].freeze
+        PHASE_2_TRAIN = '2D'
 
         STOCKMARKET_COLORS = Base::STOCKMARKET_COLORS.merge(
           par_1: :blue,
@@ -83,7 +84,7 @@ module Engine
           },
           {
             name: '2',
-            on: '2D',
+            on: %w[2D 3D],
             train_limit: { minor: 2, major: 4 },
             tiles: [:yellow],
             status: %w[can_convert_concessions minor_float_phase2],
