@@ -6,6 +6,7 @@ require_relative 'entities'
 require_relative 'map'
 require_relative 'meta'
 require_relative 'round/industry_auction'
+require_relative 'step/acquire_company'
 require_relative 'step/buy_train'
 require_relative 'step/dividend'
 require_relative 'step/first_turn_housekeeping'
@@ -239,7 +240,12 @@ module Engine
 
         def company_tax_haven_payout(entity, per_share); end
 
-        def num_certs_modification(_entity) = 0
+        # Privates don't count towards the certificate limit
+        def num_certs_modification(entity)
+          return 0 unless entity.player?
+
+          -entity.companies.count { |c| c.id[0] == self.class::COMPANY_PRIVATE_PREFIX }
+        end
 
         # A major may upgrade one tile or lay two yellow tiles, in every phase
         def tile_lays(entity)
@@ -277,7 +283,7 @@ module Engine
             G1822::Step::DiscardTrain,
             G1822::Step::PendingToken,
             G1887::Step::FirstTurnHousekeeping,
-            G1822::Step::AcquireCompany,
+            G1887::Step::AcquireCompany,
             G1822::Step::SpecialChoose,
             G1822::Step::SpecialTrack,
             G1822::Step::SpecialToken,
