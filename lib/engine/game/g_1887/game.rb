@@ -155,7 +155,7 @@ module Engine
             on: '6',
             train_limit: { minor: 1, major: 2 },
             tiles: %i[yellow green brown],
-            status: %w[can_buy_trains can_convert_concessions can_par minor_float_phase3on],
+            status: %w[can_buy_trains can_convert_concessions can_par full_capitalisation minor_float_phase3on],
             operating_rounds: 2,
           },
           {
@@ -163,7 +163,7 @@ module Engine
             on: '7',
             train_limit: { minor: 1, major: 2 },
             tiles: %i[yellow green brown gray],
-            status: %w[can_buy_trains can_convert_concessions can_par minor_float_phase3on],
+            status: %w[can_buy_trains full_capitalisation minor_float_phase3on],
             operating_rounds: 2,
           },
         ].freeze
@@ -193,15 +193,16 @@ module Engine
           {
             name: '3D',
             distance: 3,
-            num: 3,
+            num: 4,
             price: 160,
             rusts_on: '6',
             events: [{ 'type' => 'close_unsold_concessions' }, { 'type' => 'ferry_green_slot' }],
           },
-          { name: '3D+', distance: 3, num: 2, price: 160, rusts_on: '7' },
-          { name: '4D+', distance: 4, num: 2, price: 240 },
+          # A "+" train becomes obsolete (rusts after its next run) instead of rusting
+          { name: '3D+', distance: 3, num: 3, price: 160, obsolete_on: '6' },
+          { name: '4D+', distance: 4, num: 2, price: 240, obsolete_on: '7' },
           { name: '5', distance: 5, num: 3, price: 400 },
-          { name: '6', distance: 6, num: 2, price: 500 },
+          { name: '6', distance: 6, num: 2, price: 500, events: [{ 'type' => 'full_capitalisation' }] },
           {
             name: '7',
             distance: 7,
