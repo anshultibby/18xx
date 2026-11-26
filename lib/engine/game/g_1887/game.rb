@@ -274,6 +274,12 @@ module Engine
           ], round_num: round_num)
         end
 
+        # Every pending token in 1887 is a home token, which doesn't need a
+        # route connection.
+        def pending_home_tokeners
+          @corporations.map(&:id)
+        end
+
         def must_buy_train?(entity)
           return false if industry?(entity)
 
