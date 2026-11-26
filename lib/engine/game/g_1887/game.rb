@@ -357,6 +357,22 @@ module Engine
           end
         end
 
+        def price_movement_chart
+          [
+            ['Action', 'Share Price Change'],
+            ['Dividend 0 or withheld', '1 ←'],
+            ['Dividend < share price', 'none'],
+            ['Dividend ≥ share price, < 2x share price', '1 →'],
+            ['Dividend ≥ 2x share price', '2 →'],
+            ['Minor or industry pays a dividend', '1 →'],
+            ['Industry out of phase (earns nothing)', '1 ←'],
+            ['Each share sold, if the seller is still president', '1 ←'],
+            ['Each share left in the pool after end-of-SR redemptions', '1 ←'],
+            ["Each of a major's industries out of phase at its track step", '1 ←'],
+            ['Corporation sold out at end of SR', '1 →'],
+          ]
+        end
+
         def setup_game_specific
           setup_ferries
         end
