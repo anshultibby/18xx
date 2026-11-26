@@ -8,6 +8,7 @@ require_relative 'meta'
 require_relative 'round/industry_auction'
 require_relative 'round/stock'
 require_relative 'step/acquire_company'
+require_relative 'step/buy_sell_par_shares'
 require_relative 'step/buy_train'
 require_relative 'step/dividend'
 require_relative 'step/first_turn_housekeeping'
@@ -194,6 +195,8 @@ module Engine
 
         UPGRADE_COST_L_TO_2 = 80
 
+        SUPER_PASS_CASH = 20
+
         EVENTS_TEXT = {
           'close_unsold_concessions' =>
             ['Concession auctions end', 'Unsold concessions are removed; their majors may be started directly'],
@@ -284,11 +287,24 @@ module Engine
           @round = new_stock_round
         end
 
+        attr_reader :super_pass_holder
+
         def stock_round
           G1887::Round::Stock.new(self, [
             G1822::Step::DiscardTrain,
-            G1822::Step::BuySellParShares,
+            G1887::Step::BuySellParShares,
           ])
+        end
+
+        def take_super_pass(player)
+          @super_pass_holder = player
+          @bank.spend(self.class::SUPER_PASS_CASH, player)
+          @log << "#{player.name} takes the super-pass and #{format_currency(self.class::SUPER_PASS_CASH)}, "\
+                  'and must pass for the rest of the stock round'
+        end
+
+        def return_super_pass
+          @super_pass_holder = nil
         end
 
         def concession_corporation(company)
