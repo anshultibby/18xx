@@ -168,7 +168,14 @@ module Engine
               },
             ],
           },
-          { name: '3D', distance: 3, num: 3, price: 160, rusts_on: '6' },
+          {
+            name: '3D',
+            distance: 3,
+            num: 3,
+            price: 160,
+            rusts_on: '6',
+            events: [{ 'type' => 'close_unsold_concessions' }],
+          },
           { name: '3D+', distance: 3, num: 2, price: 160, rusts_on: '7' },
           { name: '4D+', distance: 4, num: 2, price: 240 },
           { name: '5', distance: 5, num: 3, price: 400 },
@@ -186,6 +193,11 @@ module Engine
         ].freeze
 
         UPGRADE_COST_L_TO_2 = 80
+
+        EVENTS_TEXT = {
+          'close_unsold_concessions' =>
+            ['Concession auctions end', 'Unsold concessions are removed; their majors may be started directly'],
+        }.freeze
 
         EXCHANGE_TOKENS = MAJORS.to_h { |sym, *| [sym, 0] }.freeze
         TWO_HOME_CORPORATION = 'NP'
@@ -277,6 +289,19 @@ module Engine
             G1822::Step::DiscardTrain,
             G1822::Step::BuySellParShares,
           ])
+        end
+
+        def concession_corporation(company)
+          corporation_by_id(company.abilities.find { |a| a.type == :exchange }.corporations.first)
+        end
+
+        def event_close_unsold_concessions!
+          @companies.select { |c| c.id[0] == self.class::COMPANY_CONCESSION_PREFIX && !c.owner }.each do |company|
+            concession_corporation(company).par_via_exchange = nil
+            company.close!
+            @companies.delete(company)
+          end
+          @log << '-- Concessions are no longer auctioned; unsold majors may be started directly --'
         end
 
         def remove_unbid_private(company)
