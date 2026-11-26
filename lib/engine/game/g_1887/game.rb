@@ -192,7 +192,8 @@ module Engine
         # 1822 private companies and hexes that 1887 does not have
         PRIVATE_TRAINS = %w[].freeze
         PRIVATE_MAIL_CONTRACTS = %w[].freeze
-        PRIVATE_REMOVE_REVENUE = %w[].freeze
+        # Privates pay their owner $10 only while held by a player
+        PRIVATE_REMOVE_REVENUE = PRIVATES.map(&:first).freeze
         PRIVATE_PHASE_REVENUE = %w[].freeze
         PRIVATE_COMPANIES_ACQUISITION = PRIVATES.to_h { |sym, *| [sym, { acquire: %i[major minor], phase: 1 }] }.freeze
         COMPANY_MTONR = nil
