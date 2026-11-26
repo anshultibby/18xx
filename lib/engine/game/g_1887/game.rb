@@ -535,14 +535,16 @@ module Engine
         # Orchards may hold one loan in yellow phases, two in green and three
         # from brown, regardless of whether their home tile is in phase.
         def maximum_loans(entity)
-          return 0 unless orchard?(entity)
+          orchards = orchards_owned(entity)
+          return 0 if orchards.zero?
 
           phase = @phase.name.to_i
-          if phase >= 5 then 3
-          elsif phase >= 3 then 2
-          else
-            1
-          end
+          per_orchard = if phase >= 5 then 3
+                        elsif phase >= 3 then 2
+                        else
+                          1
+                        end
+          per_orchard * orchards
         end
 
         def can_take_loan?(entity)
@@ -558,7 +560,7 @@ module Engine
         end
 
         def corporation_show_loans?(corporation)
-          orchard?(corporation)
+          orchards_owned(corporation).positive? || !corporation.loans.empty?
         end
 
         def take_loan(entity, loan)
@@ -855,7 +857,15 @@ module Engine
         end
 
         def mills_owned(entity)
-          lumber?(entity) ? 1 : 0
+          return (lumber?(entity) ? 1 : 0) if industry?(entity)
+
+          industries_of(entity).count { |i| lumber?(i) }
+        end
+
+        def orchards_owned(entity)
+          return (orchard?(entity) ? 1 : 0) if industry?(entity)
+
+          industries_of(entity).count { |i| orchard?(i) }
         end
 
         def industry?(entity)
