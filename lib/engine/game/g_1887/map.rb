@@ -51,7 +51,8 @@ module Engine
 
         LUMBER_HOME = 'town=revenue:20;path=a:0,b:_0;path=a:1,b:_0;path=a:2,b:_0;path=a:3,b:_0;'\
                       'path=a:4,b:_0;path=a:5,b:_0;label=L'
-        FERRY = 'city=revenue:yellow_20|green_30|brown_40|gray_50,slots:2'
+        # The second ferry token spot opens in green (see event_ferry_green_slot!)
+        FERRY = 'city=revenue:yellow_20|green_30|brown_40|gray_50'
 
         HEXES = {
           white: {

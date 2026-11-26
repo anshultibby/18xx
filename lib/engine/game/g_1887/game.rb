@@ -189,7 +189,7 @@ module Engine
             num: 3,
             price: 160,
             rusts_on: '6',
-            events: [{ 'type' => 'close_unsold_concessions' }],
+            events: [{ 'type' => 'close_unsold_concessions' }, { 'type' => 'ferry_green_slot' }],
           },
           { name: '3D+', distance: 3, num: 2, price: 160, rusts_on: '7' },
           { name: '4D+', distance: 4, num: 2, price: 240 },
@@ -215,7 +215,10 @@ module Engine
         EVENTS_TEXT = {
           'close_unsold_concessions' =>
             ['Concession auctions end', 'Unsold concessions are removed; their majors may be started directly'],
+          'ferry_green_slot' => ['Second ferry token spot', 'Each ferry gains its second token spot'],
         }.freeze
+
+        FERRY_HEXES = %w[E9 G9 J12].freeze
 
         EXCHANGE_TOKENS = MAJORS.to_h { |sym, *| [sym, 0] }.freeze
         TWO_HOME_CORPORATION = 'NP'
@@ -266,7 +269,30 @@ module Engine
           super
         end
 
-        def setup_game_specific; end
+        def setup_game_specific
+          setup_ferries
+        end
+
+        # A ferry can be reached like any city (so a major can token it), but
+        # only a major with its own token there may lay track or run past it.
+        def setup_ferries
+          self.class::FERRY_HEXES.each do |id|
+            hex_by_id(id).tile.cities.first.define_singleton_method(:blocks?) do |corporation|
+              next false unless corporation
+
+              !(corporation.corporation? && corporation.type == :major && tokened_by?(corporation))
+            end
+          end
+        end
+
+        def event_ferry_green_slot!
+          self.class::FERRY_HEXES.each do |id|
+            city = hex_by_id(id).tile.cities.first
+            city.tokens << nil
+            city.instance_variable_set(:@slots, city.slots)
+          end
+          @log << '-- Each ferry gains its second token spot --'
+        end
 
         def company_tax_haven_bundle(choice); end
 
@@ -729,6 +755,37 @@ module Engine
           return nil unless hex
 
           entity if industry?(entity) && entity.coordinates == hex.id
+        end
+
+        def ferry?(node)
+          node&.city? && self.class::FERRY_HEXES.include?(node.hex.id)
+        end
+
+        # Ferries are free stops: they don't count towards a train's length.
+        def check_distance(route, visits)
+          super(route, visits.reject { |v| ferry?(v) })
+        end
+
+        # Only a major with a token on a ferry may run across it, and a route
+        # may not end on a ferry.
+        def check_other(route)
+          super
+          visits = route.visited_stops
+          ferries = visits.select { |v| ferry?(v) }
+          return if ferries.empty?
+
+          # No longer route can fix these, so raise RouteTooLong: it stops the
+          # auto-router extending the route
+          corporation = route.corporation
+          raise RouteTooLong, 'Only majors may run ferries' unless corporation.type == :major
+          if ferries.any? { |f| !f.tokened_by?(corporation) }
+            raise RouteTooLong, "#{corporation.name} needs a token on a ferry to run across it"
+          end
+          return if !ferry?(visits.first) && !ferry?(visits.last)
+
+          # Too long already: let the auto-router stop extending it
+          check_distance(route, visits)
+          raise GameError, 'A route cannot end on a ferry'
         end
 
         def mills_owned(entity)
