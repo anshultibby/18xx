@@ -392,6 +392,10 @@ module Engine
           @log << '-- Concessions are no longer auctioned; unsold majors may be started directly --'
         end
 
+        def no_new_companies?
+          @phase.name.to_i >= self.class::FINAL_PHASE
+        end
+
         # Each major par price has two boxes; each box can be used once
         def par_box_available?(share_price)
           par_box_usage[share_price.price] < self.class::PAR_BOXES_PER_PRICE

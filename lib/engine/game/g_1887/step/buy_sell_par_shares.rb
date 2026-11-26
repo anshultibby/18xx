@@ -50,6 +50,14 @@ module Engine
             pass!
           end
 
+          # Concessions, minors and majors cannot be started in the final
+          # (gray phase) stock round; privates can still be bought.
+          def can_bid_company?(entity, company)
+            return false if @game.no_new_companies? && company.id[0] != @game.class::COMPANY_PRIVATE_PREFIX
+
+            super
+          end
+
           def get_par_prices(entity, corporation)
             super.select { |p| @game.par_box_available?(p) }
           end
