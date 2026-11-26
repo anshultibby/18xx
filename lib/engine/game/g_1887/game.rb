@@ -280,6 +280,8 @@ module Engine
         LOBBYIST_SHARES = 1
         LOBBYIST_SHARES_WITH_OLYMPIA = 2
         OLYMPIA_HEX = 'C5'
+        COMPANY_CAPITAL_INFUSION = 'P10'
+        CAPITAL_INFUSION_STEP = 50
         COMPANY_MTONR = nil
         COMPANY_LCDR = nil
         COMPANY_EGR = nil
@@ -537,6 +539,12 @@ module Engine
             end
           when self.class::COMPANY_STATE_PARK
             state_park_choices(owner, time)
+          when self.class::COMPANY_CAPITAL_INFUSION
+            return {} if time != :track || !owner&.corporation?
+
+            max = owner.owner.cash
+            step = self.class::CAPITAL_INFUSION_STEP
+            (1..(max / step)).to_h { |n| [(n * step).to_s, "Move #{format_currency(n * step)} to #{owner.name}"] }
           else
             {}
           end
@@ -551,6 +559,10 @@ module Engine
                     "#{format_currency(self.class::PENITENTIARY_BONUS)} more for everyone"
           when self.class::COMPANY_STATE_PARK
             state_park!(corporation_by_id(choice))
+          when self.class::COMPANY_CAPITAL_INFUSION
+            amount = choice.to_i
+            owner.owner.spend(amount, owner)
+            @log << "#{owner.owner.name} moves #{format_currency(amount)} into #{owner.name} (#{company.name})"
           end
           company.close!
         end
